@@ -932,11 +932,15 @@ useEffect(() => {
     const shouldDrawLine = points.length >= 2 && routeMode !== ROUTE_MODE_RAW;
     const requestSeq = ++drawRequestSeqRef.current;
     const lineStyle = getLineStyle(routeMode);
+    const roadSourcePoints =
+      routeMode === ROUTE_MODE_ROAD && Array.isArray(rawPoints) && rawPoints.length >= 2
+        ? orderPointsByTime(rawPoints)
+        : points;
 
-    let path = points.map((p) => ({ lat: p.lat, lng: p.lng }));
+    let path = roadSourcePoints.map((p) => ({ lat: p.lat, lng: p.lng }));
     if (shouldDrawLine && routeMode === ROUTE_MODE_ROAD) {
       try {
-        path = await getRoadPath(points);
+        path = await getRoadPath(roadSourcePoints);
       } catch (error) {
         console.warn("[SnapToRoads] Falling back to raw path:", error?.message || error);
       }
