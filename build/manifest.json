@@ -1,11 +1,11 @@
 {
-  "short_name": "SOLAMIO",
-  "name": "SOLAMIO",
+  "short_name": "Sunergy Tech",
+  "name": "Sunergy Tech",
   "icons": [
     {
-      "src": "solar_crm_icon_square.png",
-      "sizes": "1024x1024",
-      "type": "image/png"
+      "src": "logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
     }
   ],
   "start_url": ".",

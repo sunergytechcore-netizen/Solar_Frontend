@@ -47,8 +47,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import { useAuth } from "../contexts/AuthContext";
-import SunergyTechLogo from "../assets/solamio-logo.png";
-import BrandSquareIcon from "../assets/solar_crm_icon_square.png";
+import SunergyTechLogo from "../assets/sunergy-tech-logo.svg";
 
 // ─── Color Constants ──────────────────────────────────────────────────────────
 const PRIMARY_COLOR = "#4569ea";
@@ -371,13 +370,13 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
       >
         <Box
           component="img"
-          src={effectiveCollapsed ? BrandSquareIcon : SunergyTechLogo}
-          alt="SOLAMIO logo"
+          src={SunergyTechLogo}
+          alt="Sunergy Tech logo"
           sx={{
             width: "100%",
             height: "100%",
-            objectFit: effectiveCollapsed ? "cover" : "contain",
-            p: effectiveCollapsed ? 0 : 0.55,
+            objectFit: "contain",
+            p: effectiveCollapsed ? 0.35 : 0.55,
           }}
         />
       </Box>
@@ -389,7 +388,7 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             fontWeight={800}
             sx={{ lineHeight: 1.05, letterSpacing: "-0.01em", whiteSpace: "nowrap" }}
           >
-            SOLAMIO
+            Sunergy Tech
           </Typography>
           <Typography
             variant="caption"
@@ -436,7 +435,7 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             flexShrink: 0,
           }}
         >
-          <Box component="img" src={SunergyTechLogo} alt="SOLAMIO logo" sx={{ width: "100%", height: "100%", objectFit: "contain", p: 0.55 }} />
+          <Box component="img" src={SunergyTechLogo} alt="Sunergy Tech logo" sx={{ width: "100%", height: "100%", objectFit: "contain", p: 0.55 }} />
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography
@@ -445,7 +444,7 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             fontWeight={800}
             sx={{ lineHeight: 1.05, whiteSpace: "nowrap" }}
           >
-            SOLAMIO
+            Sunergy Tech
           </Typography>
           <Typography
             variant="caption"
@@ -732,7 +731,7 @@ export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
               flexShrink: 0,
             }}
           >
-            <Box component="img" src={SunergyTechLogo} alt="SOLAMIO logo" sx={{ width: "100%", height: "100%", objectFit: "contain", p: 0.45 }} />
+            <Box component="img" src={SunergyTechLogo} alt="Sunergy Tech logo" sx={{ width: "100%", height: "100%", objectFit: "contain", p: 0.45 }} />
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography
@@ -746,7 +745,7 @@ export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
                 whiteSpace: "nowrap",
               }}
             >
-              SOLAMIO
+              Sunergy Tech
             </Typography>
             <Typography
               variant="caption"
