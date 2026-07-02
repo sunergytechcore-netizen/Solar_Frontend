@@ -32,6 +32,8 @@ const MAX_COUNTED_SEGMENT_METRES = 1000;
 const MAX_COUNTED_SPEED_KMH = 100;
 const ROUTE_MODE_RAW = "raw";
 const ROUTE_MODE_ROAD = "road";
+const DRAW_MODE_CIRCLE = "circle";
+const DRAW_MODE_POLYGON = "polygon";
 const MAX_VISIBLE_GPS_DOTS = 1000;
 
 function getGpsNoiseRadiusMetres(currentAccuracy = 0, previousAccuracy = 0) {
@@ -305,7 +307,7 @@ function loadGoogleMaps() {
   if (gmapsPromise) return gmapsPromise;
   gmapsPromise = new Promise((resolve, reject) => {
     const s   = document.createElement("script");
-    s.src     = `https://maps.googleapis.com/maps/api/js?key=${GKEY}&libraries=drawing`;
+    s.src     = `https://maps.googleapis.com/maps/api/js?key=${GKEY}`;
     s.async   = true;
     s.onload  = resolve;
     s.onerror = () => reject(new Error("Google Maps failed to load. Check your API key."));
@@ -359,6 +361,7 @@ const visitMkRef = useRef([]);
     segmentCount: 0,
     loading: false,
   });
+  const [drawMode, setDrawMode] = useState(null);
 
   const prevPunchedIn  = useRef(false);
   const prevPunchedOut = useRef(false);
@@ -369,7 +372,56 @@ const visitMkRef = useRef([]);
   const [geofences,      setGeofences]      = useState([]);
   const [geofenceAlerts, setGeofenceAlerts] = useState([]);
   const fenceLayersRef = useRef({});
-  const drawingMgrRef  = useRef(null);
+  const draftFenceRef = useRef({ overlay: null, markers: [], path: [] });
+
+  const clearDraftFence = useCallback(() => {
+    const draft = draftFenceRef.current;
+    draft.overlay?.setMap(null);
+    draft.markers.forEach((marker) => marker.setMap(null));
+    draftFenceRef.current = { overlay: null, markers: [], path: [] };
+  }, []);
+
+  const saveGeofence = useCallback(async (payload, overlay) => {
+    try {
+      const res = await fetch(`${API}/api/v1/location/geofences`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message || "Failed to save geofence.");
+
+      fenceLayersRef.current[data.data._id] = overlay;
+      setGeofences((prev) => [...prev, data.data]);
+      toast.success(`Geofence "${payload.name}" saved.`);
+    } catch (error) {
+      overlay?.setMap(null);
+      toast.error(error.message || "Failed to save geofence.");
+    }
+  }, []);
+
+  const finishPolygonGeofence = useCallback(async () => {
+    const draft = draftFenceRef.current;
+    if (!draft.overlay || draft.path.length < 3) {
+      toast.error("Add at least 3 points to save a polygon geofence.");
+      return;
+    }
+
+    const name = window.prompt("Name this geofence:");
+    if (!name) return;
+
+    const polygon = draft.overlay;
+    const coordinates = polygon.getPath().getArray().map((ll) => ({
+      lat: ll.lat(),
+      lng: ll.lng(),
+    }));
+
+    draft.markers.forEach((marker) => marker.setMap(null));
+    draftFenceRef.current = { overlay: null, markers: [], path: [] };
+    setDrawMode(null);
+
+    await saveGeofence({ name, type: "polygon", coordinates }, polygon);
+  }, [saveGeofence]);
 
   const syncStartMarker = useCallback((points = allPtsRef.current) => {
     if (!mapLoaded || !gMapRef.current || !window.google?.maps) return;
@@ -631,99 +683,91 @@ useEffect(() => {
 
   // ── Drawing Manager ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!mapLoaded || isOwner || !window.google?.maps?.drawing) return;
+    if (!mapLoaded || isOwner || !window.google?.maps) return;
 
     const G   = window.google.maps;
     const map = gMapRef.current;
+    if (!map || !drawMode) return;
 
-    const dm = new G.drawing.DrawingManager({
-      drawingMode:    null,
-      drawingControl: true,
-      drawingControlOptions: {
-        position:     G.ControlPosition.TOP_RIGHT,
-        drawingModes: [G.drawing.OverlayType.CIRCLE, G.drawing.OverlayType.POLYGON],
-      },
-      circleOptions: {
-        strokeColor:   "#FF6B35",
-        strokeWeight:  2,
-        fillColor:     "#FF6B35",
-        fillOpacity:   0.12,
-        editable:      true,
-      },
-      polygonOptions: {
-        strokeColor:   "#FF6B35",
-        strokeWeight:  2,
-        fillColor:     "#FF6B35",
-        fillOpacity:   0.12,
-        editable:      true,
-      },
-    });
+    clearDraftFence();
+    map.setOptions({ draggableCursor: "crosshair" });
 
-    dm.setMap(map);
-    drawingMgrRef.current = dm;
+    const listener = map.addListener("click", async (event) => {
+      if (!event.latLng) return;
+      const point = { lat: event.latLng.lat(), lng: event.latLng.lng() };
 
-    G.event.addListener(dm, "circlecomplete", async (circle) => {
-      dm.setDrawingMode(null);
-      const name = window.prompt("Name this geofence:");
-      if (!name) { circle.setMap(null); return; }
-
-      const payload = {
-        name,
-        type:   "circle",
-        center: { lat: circle.getCenter().lat(), lng: circle.getCenter().lng() },
-        radius: circle.getRadius(),
-      };
-
-      try {
-        const res  = await fetch(`${API}/api/v1/location/geofences`, {
-          method:  "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-          body:    JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (data.success) {
-          fenceLayersRef.current[data.data._id] = circle;
-          setGeofences((prev) => [...prev, data.data]);
-          toast.success(`Geofence "${name}" saved.`);
+      if (drawMode === DRAW_MODE_CIRCLE) {
+        const radiusInput = window.prompt("Radius in metres:", "100");
+        const radius = Number(radiusInput);
+        if (!Number.isFinite(radius) || radius <= 0) {
+          toast.error("Enter a valid radius in metres.");
+          return;
         }
-      } catch {
-        circle.setMap(null);
-        toast.error("Failed to save geofence.");
-      }
-    });
 
-    G.event.addListener(dm, "polygoncomplete", async (polygon) => {
-      dm.setDrawingMode(null);
-      const name = window.prompt("Name this geofence:");
-      if (!name) { polygon.setMap(null); return; }
+        const name = window.prompt("Name this geofence:");
+        if (!name) return;
 
-      const coords = polygon.getPath().getArray().map((ll) => ({ lat: ll.lat(), lng: ll.lng() }));
-
-      try {
-        const res  = await fetch(`${API}/api/v1/location/geofences`, {
-          method:  "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-          body:    JSON.stringify({ name, type: "polygon", coordinates: coords }),
+        const circle = new G.Circle({
+          center: point,
+          radius,
+          map,
+          strokeColor: "#FF6B35",
+          strokeWeight: 2,
+          fillColor: "#FF6B35",
+          fillOpacity: 0.12,
+          editable: true,
+          draggable: true,
         });
-        const data = await res.json();
-        if (data.success) {
-          fenceLayersRef.current[data.data._id] = polygon;
-          setGeofences((prev) => [...prev, data.data]);
-          toast.success(`Geofence "${name}" saved.`);
-        }
-      } catch {
-        polygon.setMap(null);
-        toast.error("Failed to save geofence.");
+
+        setDrawMode(null);
+        await saveGeofence({
+          name,
+          type: "circle",
+          center: { lat: circle.getCenter().lat(), lng: circle.getCenter().lng() },
+          radius: circle.getRadius(),
+        }, circle);
+        return;
       }
+
+      const draft = draftFenceRef.current;
+      const path = [...draft.path, point];
+      draft.markers.push(new G.Marker({
+        position: point,
+        map,
+        zIndex: 2000,
+        icon: {
+          path: G.SymbolPath.CIRCLE,
+          scale: 5,
+          fillColor: "#FF6B35",
+          fillOpacity: 1,
+          strokeColor: "#ffffff",
+          strokeWeight: 2,
+        },
+      }));
+
+      if (draft.overlay) {
+        draft.overlay.setPath(path);
+      } else {
+        draft.overlay = new G.Polygon({
+          paths: path,
+          map,
+          strokeColor: "#FF6B35",
+          strokeWeight: 2,
+          fillColor: "#FF6B35",
+          fillOpacity: 0.12,
+          editable: true,
+        });
+      }
+
+      draft.path = path;
+      draftFenceRef.current = draft;
     });
 
     return () => {
-      if (drawingMgrRef.current) {
-        drawingMgrRef.current.setMap(null);
-        drawingMgrRef.current = null;
-      }
+      listener.remove();
+      map.setOptions({ draggableCursor: null });
     };
-  }, [mapLoaded, isOwner]);
+  }, [mapLoaded, isOwner, drawMode, clearDraftFence, saveGeofence]);
 
   // ── drawTrail ───────────────────────────────────────────────────────────────
   function buildSnapBatchKey(points) {
@@ -1656,6 +1700,87 @@ useEffect(() => {
           );
         })}
       </div>
+
+      {!isOwner && (
+        <div style={{
+          position: "absolute", top: accuracy != null ? 84 : 50, right: 10, zIndex: 1000,
+          background: "rgba(255,255,255,0.97)", borderRadius: 8,
+          padding: 3, boxShadow: "0 1px 6px rgba(0,0,0,0.1)",
+          border: "1px solid #e2e8f0", display: "flex", gap: 3, flexWrap: "wrap",
+          justifyContent: "flex-end", maxWidth: 230,
+        }}>
+          {[
+            { value: DRAW_MODE_CIRCLE, label: "Circle" },
+            { value: DRAW_MODE_POLYGON, label: "Polygon" },
+          ].map((mode) => {
+            const active = drawMode === mode.value;
+            return (
+              <button
+                key={mode.value}
+                type="button"
+                onClick={() => setDrawMode((current) => {
+                  clearDraftFence();
+                  return current === mode.value ? null : mode.value;
+                })}
+                style={{
+                  border: 0,
+                  borderRadius: 6,
+                  padding: "5px 8px",
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  color: active ? "#ffffff" : "#475569",
+                  background: active ? "#f97316" : "transparent",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {mode.label}
+              </button>
+            );
+          })}
+          {drawMode === DRAW_MODE_POLYGON && (
+            <button
+              type="button"
+              onClick={finishPolygonGeofence}
+              style={{
+                border: 0,
+                borderRadius: 6,
+                padding: "5px 8px",
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: "pointer",
+                color: "#ffffff",
+                background: "#16a34a",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Finish
+            </button>
+          )}
+          {drawMode && (
+            <button
+              type="button"
+              onClick={() => {
+                clearDraftFence();
+                setDrawMode(null);
+              }}
+              style={{
+                border: 0,
+                borderRadius: 6,
+                padding: "5px 8px",
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: "pointer",
+                color: "#475569",
+                background: "transparent",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      )}
 
       {sockAck && (
         <div style={{
