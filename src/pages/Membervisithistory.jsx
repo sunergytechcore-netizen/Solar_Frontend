@@ -10,10 +10,10 @@ import {
   CheckCircle, AccessTime, Route, Timer, Close,
   Fullscreen, FullscreenExit,
   Store, PhotoCamera,
-  CalendarToday, GpsFixed,
+  CalendarToday, GpsFixed, ArrowBack,
   ArrowDownward, DirectionsCar, Schedule,
 } from "@mui/icons-material";
-import { useLocation, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { stopTracking, isCurrentlyTracking } from "../utils/Locationtracker.js";
 import LiveTrackingMap from "../utils/Livetrackmap.jsx";
@@ -702,6 +702,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const { userId: paramUserId } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const { user: authUser } = useAuth();
 
   const userId      = paramUserId || propUserId || null;
@@ -732,6 +733,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
   const [locateTrigger,    setLocateTrigger]    = useState(0);
   const [locating,         setLocating]         = useState(false);
   const [gpsDistance,      setGpsDistance]      = useState(null);
+  const [roadDistance,     setRoadDistance]     = useState(null);
   const [mapDistance,      setMapDistance]      = useState(null);
   const [detectedStops,    setDetectedStops]    = useState([]);
   const [autoVisitToast,   setAutoVisitToast]   = useState(null);
@@ -920,6 +922,27 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     } catch (e) { console.warn("GPS distance fetch failed:", e.message); }
   }, [filters.dateRange, targetUserId]);
 
+  const fetchRoadDistance = useCallback(async () => {
+    if (!targetUserId) return;
+    if (!isSingleDayFilter(filters.dateRange)) {
+      setRoadDistance(null);
+      return;
+    }
+    try {
+      const selectedDate = getSelectedDayKey(filters.dateRange);
+      const res = await apiFetch("/location/travel-distance", { date: selectedDate, salesmanId: targetUserId });
+      const data = res?.data || res?.result || res;
+      setRoadDistance({
+        totalKm: data?.totalKm ?? 0,
+        segmentCount: data?.segmentCount ?? 0,
+        pointCount: data?.pointCount ?? 0,
+      });
+    } catch (e) {
+      console.warn("Road distance fetch failed:", e.message);
+      setRoadDistance(null);
+    }
+  }, [filters.dateRange, targetUserId]);
+
   const fetchDetectedStops = useCallback(async () => {
     if (!targetUserId || !isSingleDayFilter(filters.dateRange)) {
       setDetectedStops([]);
@@ -1000,9 +1023,10 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     fetchStats();
     fetchPunchInStatus();
     fetchGpsDistance();
+    fetchRoadDistance();
     fetchDetectedStops();
     fetchLatestBattery();
-  }, [filters, userId, authUserId, fetchVisits, fetchStats, fetchPunchInStatus, fetchGpsDistance, fetchDetectedStops, fetchLatestBattery]);
+  }, [filters, userId, authUserId, fetchVisits, fetchStats, fetchPunchInStatus, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchLatestBattery]);
 
   const handleRefresh = () => {
     setPage(1);
@@ -1010,27 +1034,29 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     fetchStats();
     fetchPunchInStatus();
     fetchGpsDistance();
+    fetchRoadDistance();
     fetchDetectedStops();
     fetchLatestBattery();
   };
 
   useEffect(() => {
     if (!hasPunchedOut) return;
-    const timer = setTimeout(() => { fetchVisits(1, false); fetchGpsDistance(); fetchDetectedStops(); }, 2000);
+    const timer = setTimeout(() => { fetchVisits(1, false); fetchGpsDistance(); fetchRoadDistance(); fetchDetectedStops(); }, 2000);
     return () => clearTimeout(timer);
-  }, [hasPunchedOut, fetchVisits, fetchGpsDistance, fetchDetectedStops]);
+  }, [hasPunchedOut, fetchVisits, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops]);
 
   useEffect(() => {
     if (!targetUserId) return;
     const interval = setInterval(() => {
       fetchVisits(1, false);
       fetchGpsDistance();
+      fetchRoadDistance();
       fetchDetectedStops();
       fetchPunchInStatus();
       fetchLatestBattery();
     }, 12_000);
     return () => clearInterval(interval);
-  }, [targetUserId, fetchVisits, fetchGpsDistance, fetchDetectedStops, fetchPunchInStatus, fetchLatestBattery]);
+  }, [targetUserId, fetchVisits, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchPunchInStatus, fetchLatestBattery]);
 
   // ── Derived stats ──────────────────────────────────────────────────────────
   const visibleVisits   = visits.filter(
@@ -1039,9 +1065,16 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
       isVisitInDateRange(visit, filters.dateRange),
   );
   const totalDist       = visibleVisits.reduce((s, v) => s + (v.distanceFromPreviousKm ?? v.distance ?? 0), 0);
+  const roadDistanceKm  = Number(roadDistance?.totalKm || 0);
   const mapDistanceKm   = Number(mapDistance?.totalKm || 0);
   const gpsDistanceKm   = Number(gpsDistance?.totalKm || 0);
-  const displayDistanceKm = mapDistanceKm > 0 ? mapDistanceKm : gpsDistanceKm > 0 ? gpsDistanceKm : totalDist;
+  const displayDistanceKm = roadDistanceKm > 0
+    ? roadDistanceKm
+    : gpsDistanceKm > 0
+    ? gpsDistanceKm
+    : totalDist > 0
+    ? totalDist
+    : mapDistanceKm;
   const avgTime         = visibleVisits.length
     ? Math.round(visibleVisits.reduce((s, v) => s + (v.timeSpentMinutes || 0), 0) / visibleVisits.length)
       : 0;
@@ -1130,6 +1163,27 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
                 gap: 2,
                 flexWrap: "wrap",
               }}>
+                <Box sx={{ width: "100%", display: "flex", justifyContent: "flex-start" }}>
+                  <Button
+                    onClick={() => navigate(-1)}
+                    startIcon={<ArrowBack />}
+                    sx={{
+                      minWidth: 0,
+                      px: 1.25,
+                      py: 0.65,
+                      borderRadius: "10px",
+                      color: "#475569",
+                      bgcolor: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      fontWeight: 700,
+                      textTransform: "none",
+                      "&:hover": { bgcolor: "#eef2f7", borderColor: "#cbd5e1" },
+                    }}
+                  >
+                    Back
+                  </Button>
+                </Box>
+
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
                   <Box sx={{
                     width: 50,
@@ -1271,10 +1325,17 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
   {displayDistanceKm.toFixed(2)}{" "}
   <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>km</Typography>
 </Typography>
-<Typography sx={{ fontSize: "0.65rem", color: "#94a3b8", mt: 0.5 }}>GPS distance</Typography>
+<Typography sx={{ fontSize: "0.65rem", color: "#94a3b8", mt: 0.5 }}>
+  {roadDistanceKm > 0 ? "Road distance for petrol" : gpsDistanceKm > 0 ? "Verified GPS fallback" : "Distance estimate"}
+</Typography>
+{gpsDistanceKm >= 0.05 && (
+  <Typography sx={{ fontSize: "0.65rem", color: "#64748b", mt: 0.25 }}>
+    GPS verified: {gpsDistanceKm.toFixed(1)} km
+  </Typography>
+)}
 {totalDist >= 0.05 && (
   <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.6), mt: 0.25 }}>
-    {totalDist.toFixed(1)} km road
+    Visit-to-visit road total: {totalDist.toFixed(1)} km
   </Typography>
 )}
                   </>
@@ -1366,7 +1427,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
               {!loading && displayDistanceKm >= 0.005 && (
                 <Chip
                   icon={<Route sx={{ fontSize: "13px !important" }} />}
-                  label={`${displayDistanceKm.toFixed(2)} km travelled`}
+                  label={`${displayDistanceKm.toFixed(2)} km petrol distance`}
                   size="small"
                   sx={{ mb: 0.75, bgcolor: alpha(PRIMARY, 0.08), color: PRIMARY, fontWeight: 700, fontSize: "0.7rem", height: 22, "& .MuiChip-icon": { color: PRIMARY } }}
                 />

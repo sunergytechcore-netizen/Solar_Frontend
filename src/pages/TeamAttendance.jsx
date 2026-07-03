@@ -517,11 +517,15 @@ const MemberCard = ({ member }) => {
               }}
             >
               <Typography sx={{ fontSize: "0.76rem", color: "#1e40af", fontWeight: 800 }}>
-                Payable KM
+                Petrol KM
               </Typography>
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                 <Typography sx={{ fontSize: "0.86rem", color: "#1d4ed8", fontWeight: 900 }}>
-                  {typeof member.payableKm === "number" ? member.payableKm.toFixed(2) : "--"} km
+                  {typeof member.petrolKm === "number" && member.petrolKm > 0
+                    ? member.petrolKm.toFixed(2)
+                    : typeof member.payableKm === "number"
+                    ? member.payableKm.toFixed(2)
+                    : "--"} km
                 </Typography>
                 {member.reviewFlags > 0 && (
                   <Chip
@@ -539,6 +543,11 @@ const MemberCard = ({ member }) => {
                 )}
               </Box>
             </Box>
+            {typeof member.payableKm === "number" && member.payableKm > 0 && (
+              <Typography sx={{ mt: 0.75, fontSize: "0.68rem", color: "#64748b" }}>
+                GPS payable reference: {member.payableKm.toFixed(2)} km
+              </Typography>
+            )}
 
             {member.location && (
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
@@ -776,7 +785,7 @@ const TeamAttendance = () => {
       if (uid) attMap[uid] = a;
     });
 
-    // Step 5: Fetch verified payable KM for users who punched in today
+    // Step 5: Fetch petrol road KM plus GPS payable KM for users who punched in today
     const distanceMap = {};
     const punchedUserIds = rawUsers
       .map((u) => String(u._id || u.id || ""))
@@ -785,12 +794,28 @@ const TeamAttendance = () => {
     await Promise.all(
       punchedUserIds.map(async (uid) => {
         try {
-          const distanceRes = await axios.get(`${API}/api/v1/location/verified-distance`, {
-            headers,
-            params: { salesmanId: uid, date: selectedDate },
-          });
-          const distance = distanceRes.data?.data || distanceRes.data?.result || distanceRes.data || {};
+          const [verifiedResult, roadResult] = await Promise.allSettled([
+            axios.get(`${API}/api/v1/location/verified-distance`, {
+              headers,
+              params: { salesmanId: uid, date: selectedDate },
+            }),
+            axios.get(`${API}/api/v1/location/travel-distance`, {
+              headers,
+              params: { salesmanId: uid, date: selectedDate },
+            }),
+          ]);
+
+          const distance =
+            verifiedResult.status === "fulfilled"
+              ? (verifiedResult.value.data?.data || verifiedResult.value.data?.result || verifiedResult.value.data || {})
+              : {};
+          const roadDistance =
+            roadResult.status === "fulfilled"
+              ? (roadResult.value.data?.data || roadResult.value.data?.result || roadResult.value.data || {})
+              : {};
+
           distanceMap[uid] = {
+            petrolKm: Number(roadDistance.totalKm || 0),
             payableKm: Number(distance.payableKm || 0),
             rawKm: Number(distance.rawKm || 0),
             reviewFlags: Array.isArray(distance.flags) ? distance.flags.length : 0,
@@ -830,6 +855,7 @@ const TeamAttendance = () => {
         // ✅ Fixed battery key lookup
         batteryPercentage: batteryMap[uid]?.percentage ?? null,
         isCharging: batteryMap[uid]?.isCharging ?? false,
+        petrolKm: distanceMap[uid]?.petrolKm ?? null,
         payableKm: distanceMap[uid]?.payableKm ?? null,
         rawKm: distanceMap[uid]?.rawKm ?? null,
         reviewFlags: distanceMap[uid]?.reviewFlags ?? 0,

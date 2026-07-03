@@ -885,32 +885,70 @@ useEffect(() => {
     setGpsDotCount(0);
   }
 
-  function getGpsDotColor(accuracyValue = 0) {
-    const value = Number(accuracyValue) || 0;
-    if (!value || value <= 20) return "#16a34a";
-    if (value <= 50) return "#d97706";
-    return "#dc2626";
+function getGpsDotColor(accuracyValue = 0) {
+  const value = Number(accuracyValue) || 0;
+  if (!value || value <= 20) return "#16a34a";
+  if (value <= 50) return "#d97706";
+  return "#dc2626";
+}
+
+function buildRoadSnapPoints(rawPoints = [], fallbackPoints = []) {
+  const source = Array.isArray(rawPoints) && rawPoints.length >= 2 ? rawPoints : fallbackPoints;
+  const normalized = orderPointsByTime(source)
+    .map((point) => ({
+      lat: Number(point?.lat),
+      lng: Number(point?.lng),
+      accuracy: Number(point?.accuracy ?? 0),
+      recordedAt: point?.recordedAt || point?.time || null,
+    }))
+    .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
+    .filter((point) => !point.accuracy || point.accuracy <= 100);
+
+  if (normalized.length <= 2) return normalized;
+
+  const simplified = [normalized[0]];
+  for (let i = 1; i < normalized.length - 1; i += 1) {
+    const previous = simplified[simplified.length - 1];
+    const current = normalized[i];
+    const next = normalized[i + 1];
+
+    const distanceFromPrevious = distMetres(previous.lat, previous.lng, current.lat, current.lng);
+    const distanceToNext = distMetres(current.lat, current.lng, next.lat, next.lng);
+    const accuracyBuffer = Math.max(
+      10,
+      Math.min(30, Math.max(previous.accuracy || 0, current.accuracy || 0, next.accuracy || 0) * 0.5)
+    );
+
+    if (distanceFromPrevious < accuracyBuffer && distanceToNext < accuracyBuffer) {
+      continue;
+    }
+
+    simplified.push(current);
   }
 
-  function getLineStyle(mode) {
-    if (mode === ROUTE_MODE_RAW) {
-      return {
-        casingColor: "#ffffff",
-        casingWeight: 8,
+  simplified.push(normalized[normalized.length - 1]);
+  return simplified;
+}
+
+function getLineStyle(mode) {
+  if (mode === ROUTE_MODE_RAW) {
+    return {
+      casingColor: "#ffffff",
+      casingWeight: 8,
         mainColor: "#ef4444",
         mainWeight: 4,
         mainOpacity: 0.9,
       };
     }
 
-    return {
-      casingColor: "#ffffff",
-      casingWeight: 10,
-      mainColor: "#ef4444",
-      mainWeight: 6,
-      mainOpacity: 1,
-    };
-  }
+  return {
+    casingColor: "#ffffff",
+    casingWeight: 9,
+    mainColor: "#e74c3c",
+    mainWeight: 5,
+    mainOpacity: 0.96,
+  };
+}
 
   function drawGpsDots(rawPoints = []) {
     if (!gMapRef.current || !window.google?.maps) return;
@@ -977,8 +1015,8 @@ useEffect(() => {
     const requestSeq = ++drawRequestSeqRef.current;
     const lineStyle = getLineStyle(routeMode);
     const roadSourcePoints =
-      routeMode === ROUTE_MODE_ROAD && Array.isArray(rawPoints) && rawPoints.length >= 2
-        ? orderPointsByTime(rawPoints)
+      routeMode === ROUTE_MODE_ROAD
+        ? buildRoadSnapPoints(rawPoints, points)
         : points;
 
     let path = roadSourcePoints.map((p) => ({ lat: p.lat, lng: p.lng }));
