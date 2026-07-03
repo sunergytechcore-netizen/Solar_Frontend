@@ -1313,7 +1313,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
             </Box>
 
             {/* Stats row */}
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 2 }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)",  gap: 2 }}>
               <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                   <Route sx={{ fontSize: 20, color: PRIMARY }} />
@@ -1427,7 +1427,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
               {!loading && displayDistanceKm >= 0.005 && (
                 <Chip
                   icon={<Route sx={{ fontSize: "13px !important" }} />}
-                  label={`${displayDistanceKm.toFixed(2)} km petrol distance`}
+                  label={`${displayDistanceKm.toFixed(2)} km  distance`}
                   size="small"
                   sx={{ mb: 0.75, bgcolor: alpha(PRIMARY, 0.08), color: PRIMARY, fontWeight: 700, fontSize: "0.7rem", height: 22, "& .MuiChip-icon": { color: PRIMARY } }}
                 />
