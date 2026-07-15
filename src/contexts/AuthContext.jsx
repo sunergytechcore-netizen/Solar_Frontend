@@ -8,7 +8,14 @@ import React, {
 } from "react";
 
 const AuthContext = createContext({});
-const API_BASE_URL = "https://solar-backend-2-r6k9.onrender.com/api/v1";
+
+const getApiBaseUrl = () => {
+  const rawUrl = process.env.REACT_APP_API_URL || "https://solar-backend-2-r6k9.onrender.com/api/v1";
+  const cleanUrl = rawUrl.trim().replace(/\/+$/, "");
+  return cleanUrl.endsWith("/api/v1") ? cleanUrl : `${cleanUrl}/api/v1`;
+};
+
+const API_BASE_URL = getApiBaseUrl();
 
 
 export const useAuth = () => {

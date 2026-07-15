@@ -517,7 +517,7 @@ const MemberCard = ({ member }) => {
               }}
             >
               <Typography sx={{ fontSize: "0.76rem", color: "#1e40af", fontWeight: 800 }}>
-                Petrol KM
+                {member.distanceSource === "mapbox" ? "Mapbox KM" : "Petrol KM"}
               </Typography>
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                 <Typography sx={{ fontSize: "0.86rem", color: "#1d4ed8", fontWeight: 900 }}>
@@ -543,6 +543,11 @@ const MemberCard = ({ member }) => {
                 )}
               </Box>
             </Box>
+            {member.distanceSource === "mapbox" && typeof member.petrolKm === "number" && member.petrolKm > 0 && (
+              <Typography sx={{ mt: 0.75, fontSize: "0.68rem", color: "#16a34a", fontWeight: 700 }}>
+                Road matched{member.distanceQuality ? `: ${member.distanceQuality}` : ""}
+              </Typography>
+            )}
             {typeof member.payableKm === "number" && member.payableKm > 0 && (
               <Typography sx={{ mt: 0.75, fontSize: "0.68rem", color: "#64748b" }}>
                 GPS payable reference: {member.payableKm.toFixed(2)} km
@@ -794,12 +799,14 @@ const TeamAttendance = () => {
     await Promise.all(
       punchedUserIds.map(async (uid) => {
         try {
+          const isPunchedOut = Boolean(attMap[uid]?.punchOut?.time);
+          const roadEndpoint = isPunchedOut ? "mapbox-distance" : "travel-distance";
           const [verifiedResult, roadResult] = await Promise.allSettled([
             axios.get(`${API}/api/v1/location/verified-distance`, {
               headers,
               params: { salesmanId: uid, date: selectedDate },
             }),
-            axios.get(`${API}/api/v1/location/travel-distance`, {
+            axios.get(`${API}/api/v1/location/${roadEndpoint}`, {
               headers,
               params: { salesmanId: uid, date: selectedDate },
             }),
@@ -809,16 +816,31 @@ const TeamAttendance = () => {
             verifiedResult.status === "fulfilled"
               ? (verifiedResult.value.data?.data || verifiedResult.value.data?.result || verifiedResult.value.data || {})
               : {};
-          const roadDistance =
+          let roadDistance =
             roadResult.status === "fulfilled"
               ? (roadResult.value.data?.data || roadResult.value.data?.result || roadResult.value.data || {})
               : {};
+
+          if (isPunchedOut && roadResult.status !== "fulfilled") {
+            try {
+              const fallback = await axios.get(`${API}/api/v1/location/travel-distance`, {
+                headers,
+                params: { salesmanId: uid, date: selectedDate },
+              });
+              roadDistance = fallback.data?.data || fallback.data?.result || fallback.data || {};
+              roadDistance.source = roadDistance.source || "google-road";
+            } catch {
+              roadDistance = {};
+            }
+          }
 
           distanceMap[uid] = {
             petrolKm: Number(roadDistance.totalKm || 0),
             payableKm: Number(distance.payableKm || 0),
             rawKm: Number(distance.rawKm || 0),
             reviewFlags: Array.isArray(distance.flags) ? distance.flags.length : 0,
+            distanceSource: roadDistance.source || (isPunchedOut ? "mapbox" : "google-road"),
+            distanceQuality: roadDistance.quality || null,
           };
         } catch (e) {
           distanceMap[uid] = null;
@@ -859,6 +881,8 @@ const TeamAttendance = () => {
         payableKm: distanceMap[uid]?.payableKm ?? null,
         rawKm: distanceMap[uid]?.rawKm ?? null,
         reviewFlags: distanceMap[uid]?.reviewFlags ?? 0,
+        distanceSource: distanceMap[uid]?.distanceSource ?? null,
+        distanceQuality: distanceMap[uid]?.distanceQuality ?? null,
       };
     });
 

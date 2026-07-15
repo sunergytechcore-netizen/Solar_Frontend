@@ -35,6 +35,10 @@ const ROUTE_MODE_ROAD = "road";
 const DRAW_MODE_CIRCLE = "circle";
 const DRAW_MODE_POLYGON = "polygon";
 const MAX_VISIBLE_GPS_DOTS = 1000;
+const LIVE_MARKER_MIN_MOVE_METRES = 8;
+const LIVE_MARKER_FORCE_MOVE_METRES = 35;
+const LIVE_MARKER_MAX_ACCURACY_METRES = 150;
+const LIVE_MARKER_ANIMATION_MS = 700;
 
 function getGpsNoiseRadiusMetres(currentAccuracy = 0, previousAccuracy = 0) {
   const current = Number(currentAccuracy) || 0;
@@ -97,6 +101,96 @@ const filterPointsFromPunchInTime = (points = [], punchInTime = null) => {
     const pointMs = new Date(point?.recordedAt || point?.time || 0).getTime();
     return !Number.isFinite(pointMs) || pointMs >= punchInMs;
   });
+};
+
+const getLocationPoint = (item) => {
+  const lat = Number(
+    item?.coordinates?.lat ??
+      item?.location?.lat ??
+      item?.location?.latitude ??
+      item?.lat ??
+      item?.latitude
+  );
+  const lng = Number(
+    item?.coordinates?.lng ??
+      item?.coordinates?.longitude ??
+      item?.location?.lng ??
+      item?.location?.longitude ??
+      item?.lng ??
+      item?.longitude
+  );
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+  return {
+    ...item,
+    lat,
+    lng,
+    recordedAt:
+      item?.recordedAt ||
+      item?.timestamp ||
+      item?.time ||
+      item?.checkOutTime ||
+      item?.endTime ||
+      item?.lastEndTime ||
+      item?.checkInTime ||
+      item?.startTime ||
+      item?.createdAt ||
+      null,
+  };
+};
+
+const getLocationPointTime = (point) => {
+  const timestamp = new Date(
+    point?.recordedAt ||
+      point?.timestamp ||
+      point?.time ||
+      point?.checkOutTime ||
+      point?.endTime ||
+      point?.lastEndTime ||
+      point?.checkInTime ||
+      point?.startTime ||
+      point?.createdAt ||
+      0
+  ).getTime();
+  return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
+};
+
+const pickLatestLocationPoint = (points = []) => {
+  const normalized = points.map(getLocationPoint).filter(Boolean);
+  if (!normalized.length) return null;
+
+  const withTimes = normalized
+    .map((point, index) => ({ point, index, time: getLocationPointTime(point) }))
+    .filter((entry) => entry.time !== null);
+
+  if (withTimes.length) {
+    withTimes.sort((a, b) => (b.time - a.time) || (b.index - a.index));
+    return withTimes[0].point;
+  }
+
+  return normalized[0];
+};
+
+const escapeHtml = (value = "") =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+
+const getPointAddressText = (point) => {
+  const address = point?.address;
+  if (typeof address === "string" && address.trim()) return address.trim();
+  return (
+    address?.full ||
+    address?.short ||
+    address?.formattedAddress ||
+    point?.formattedAddress ||
+    point?.locationName ||
+    ""
+  );
 };
 
 const extractVisitTrailPoints = (visits = [], punchInLocation = null) => {
@@ -327,6 +421,7 @@ export default function LiveTrackingMap({
   isOwner         = true,
   punchInLocation = null,
   punchOutLocation = null,
+  currentLocationPoint = null,
   selectedDate    = null, 
   visits          = [],
   preferVisitTrail = false,
@@ -337,13 +432,23 @@ export default function LiveTrackingMap({
   const polyRef    = useRef({ casing: null, main: null });
   const startMkRef = useRef(null);
   const liveMkRef  = useRef(null);
+  const liveInfoWindowRef = useRef(null);
+  const liveGeocoderRef = useRef(null);
+  const liveMarkerClickRef = useRef(null);
+  const liveMarkerSmoothedRef = useRef(null);
+  const liveMarkerAnimationRef = useRef(null);
   const endMkRef   = useRef(null);
   const dotsRef    = useRef([]);
+  const heatmapRouteRef = useRef({ casings: [], lines: [], labels: [] });
+  const heatmapPathRef = useRef([]);
+  const heatmapZoomTimerRef = useRef(null);
+  const routeModeRef = useRef(ROUTE_MODE_ROAD);
   const allPtsRef  = useRef([]);
   const rawPtsRef  = useRef([]);
   const visitsRef = useRef(visits);
   const punchInLocationRef = useRef(punchInLocation);
   const punchOutLocationRef = useRef(punchOutLocation);
+  const currentLocationPointRef = useRef(currentLocationPoint);
   const snappedTrailCacheRef = useRef({ key: "", path: [] });
   const drawRequestSeqRef = useRef(0);
 const visitMkRef = useRef([]);
@@ -359,6 +464,11 @@ const visitMkRef = useRef([]);
   const [roadTravel, setRoadTravel] = useState({
     totalKm: null,
     segmentCount: 0,
+    source: null,
+    status: null,
+    quality: null,
+    confidence: null,
+    mapboxConfigured: null,
     loading: false,
   });
   const [drawMode, setDrawMode] = useState(null);
@@ -474,13 +584,13 @@ const visitMkRef = useRef([]);
     !selectedDate || selectedDate === new Date().toISOString().split("T")[0];
   const isLive = isPunchedIn && !hasPunchedOut && isTodaySelected;
 
-  const updateDistanceStats = useCallback((km, points = 0) => {
+  const updateDistanceStats = useCallback((km, points = 0, extra = {}) => {
     const normalizedKm = Number.isFinite(Number(km)) ? Number(km) : 0;
     const normalizedPoints = Number.isFinite(Number(points)) ? Number(points) : 0;
     setTotalKm(normalizedKm);
     setPointCount(normalizedPoints);
     if (typeof onDistanceChange === "function") {
-      onDistanceChange({ totalKm: normalizedKm, totalPoints: normalizedPoints });
+      onDistanceChange({ totalKm: normalizedKm, totalPoints: normalizedPoints, ...extra });
     }
   }, [onDistanceChange]);
 
@@ -491,6 +601,190 @@ const visitMkRef = useRef([]);
       suppressViewportEventsRef.current = false;
     }, 0);
   }, []);
+
+  const getResolvedCurrentLocationPoint = useCallback((includeMarker = false) => {
+    const currentStopPoint = getLocationPoint(currentLocationPointRef.current);
+    if (currentStopPoint) return currentStopPoint;
+
+    const markerPosition = liveMkRef.current?.getPosition?.();
+    const markerPoint = includeMarker && markerPosition
+      ? { lat: markerPosition.lat(), lng: markerPosition.lng() }
+      : null;
+    const latestRawPoint = rawPtsRef.current[rawPtsRef.current.length - 1];
+    const latestVisitPoint = pickLatestLocationPoint(visitsRef.current);
+
+    return pickLatestLocationPoint([
+      currentLocationPointRef.current,
+      latestRawPoint,
+      markerPoint,
+      latestVisitPoint,
+    ]);
+  }, []);
+
+  const buildLiveLocationInfoHtml = useCallback((point, addressText = "") => {
+    const current = getLocationPoint(point);
+    const lat = Number(current?.lat);
+    const lng = Number(current?.lng);
+    const coords = Number.isFinite(lat) && Number.isFinite(lng)
+      ? `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+      : "";
+    const accuracy = Number(current?.accuracy);
+    const timeValue = current?.recordedAt || current?.time || current?.timestamp || null;
+    const time = timeValue ? new Date(timeValue).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+
+    return `
+      <div style="font-family:Inter,Arial,sans-serif;padding:10px 12px;max-width:260px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="width:10px;height:10px;border-radius:999px;background:#ef4444;box-shadow:0 0 0 4px rgba(239,68,68,0.14);display:inline-block"></span>
+          <div style="font-size:13px;font-weight:800;color:#111827">Current Location</div>
+        </div>
+        <div style="font-size:12px;line-height:1.45;color:#475569;margin-bottom:6px">
+          ${addressText ? escapeHtml(addressText) : "Finding address..."}
+        </div>
+        ${coords ? `<div style="font-size:11px;color:#94a3b8;margin-bottom:4px">${escapeHtml(coords)}</div>` : ""}
+        ${Number.isFinite(accuracy) && accuracy > 0 ? `<div style="font-size:11px;color:#94a3b8">Accuracy +/-${Math.round(accuracy)} m${time ? ` · ${escapeHtml(time)}` : ""}</div>` : time ? `<div style="font-size:11px;color:#94a3b8">${escapeHtml(time)}</div>` : ""}
+      </div>`;
+  }, []);
+
+  const openLiveLocationInfo = useCallback(() => {
+    if (!gMapRef.current || !liveMkRef.current || !window.google?.maps) return;
+
+    const G = window.google.maps;
+    const point = getResolvedCurrentLocationPoint(true);
+    if (!point) return;
+
+    const fallbackAddress = getPointAddressText(point);
+    if (!liveInfoWindowRef.current) {
+      liveInfoWindowRef.current = new G.InfoWindow();
+    }
+    liveInfoWindowRef.current.setContent(buildLiveLocationInfoHtml(point, fallbackAddress));
+    liveInfoWindowRef.current.open(gMapRef.current, liveMkRef.current);
+
+    if (fallbackAddress) return;
+
+    if (!liveGeocoderRef.current) {
+      liveGeocoderRef.current = new G.Geocoder();
+    }
+    liveGeocoderRef.current.geocode(
+      { location: { lat: Number(point.lat), lng: Number(point.lng) } },
+      (results, status) => {
+        if (status !== "OK" || !results?.[0]) return;
+        liveInfoWindowRef.current?.setContent(
+          buildLiveLocationInfoHtml(point, results[0].formatted_address)
+        );
+      }
+    );
+  }, [buildLiveLocationInfoHtml, getResolvedCurrentLocationPoint]);
+
+  const attachLiveMarkerClick = useCallback(() => {
+    if (!liveMkRef.current) return;
+    liveMarkerClickRef.current?.remove?.();
+    liveMarkerClickRef.current = liveMkRef.current.addListener("click", openLiveLocationInfo);
+  }, [openLiveLocationInfo]);
+
+  const animateLiveMarkerTo = useCallback((target) => {
+    if (!liveMkRef.current || !window.google?.maps) return;
+
+    if (liveMarkerAnimationRef.current) {
+      cancelAnimationFrame(liveMarkerAnimationRef.current);
+      liveMarkerAnimationRef.current = null;
+    }
+
+    const currentPosition = liveMkRef.current.getPosition?.();
+    const start = currentPosition
+      ? { lat: currentPosition.lat(), lng: currentPosition.lng() }
+      : target;
+    const startedAt = performance.now();
+
+    const tick = (now) => {
+      const progress = Math.min(1, (now - startedAt) / LIVE_MARKER_ANIMATION_MS);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      liveMkRef.current?.setPosition({
+        lat: start.lat + (target.lat - start.lat) * eased,
+        lng: start.lng + (target.lng - start.lng) * eased,
+      });
+
+      if (progress < 1) {
+        liveMarkerAnimationRef.current = requestAnimationFrame(tick);
+      } else {
+        liveMarkerAnimationRef.current = null;
+      }
+    };
+
+    liveMarkerAnimationRef.current = requestAnimationFrame(tick);
+  }, []);
+
+  const syncLiveMarker = useCallback((point) => {
+    if (!mapLoaded || !gMapRef.current || !window.google?.maps) return;
+
+    const current = getLocationPoint(point);
+    if (!current) return;
+    const accuracy = Number(current.accuracy ?? 0);
+    if (accuracy > LIVE_MARKER_MAX_ACCURACY_METRES) return;
+
+    const G = window.google.maps;
+    const rawPos = { lat: current.lat, lng: current.lng };
+    const previous = liveMarkerSmoothedRef.current;
+    const movedMetres = previous
+      ? distMetres(previous.lat, previous.lng, rawPos.lat, rawPos.lng)
+      : Infinity;
+
+    if (previous && movedMetres < LIVE_MARKER_MIN_MOVE_METRES) return;
+
+    const accuracyWeight = accuracy > 80 ? 0.18 : accuracy > 40 ? 0.26 : 0.38;
+    const blend = movedMetres >= LIVE_MARKER_FORCE_MOVE_METRES ? 0.65 : accuracyWeight;
+    const pos = previous
+      ? {
+          lat: previous.lat + (rawPos.lat - previous.lat) * blend,
+          lng: previous.lng + (rawPos.lng - previous.lng) * blend,
+          accuracy,
+          recordedAt: current.recordedAt || current.time || current.timestamp || new Date().toISOString(),
+        }
+      : {
+          ...rawPos,
+          accuracy,
+          recordedAt: current.recordedAt || current.time || current.timestamp || new Date().toISOString(),
+        };
+
+    liveMarkerSmoothedRef.current = pos;
+
+    if (liveMkRef.current) {
+      animateLiveMarkerTo(pos);
+    } else {
+      liveMkRef.current = new G.Marker({
+        position: pos,
+        map: gMapRef.current,
+        title: "Current Position",
+        zIndex: 20,
+        icon: {
+          path: G.SymbolPath.CIRCLE,
+          scale: 10,
+          fillColor: "#ef4444",
+          fillOpacity: 1,
+          strokeColor: "rgba(239,68,68,0.4)",
+          strokeWeight: 12,
+        },
+      });
+    }
+    attachLiveMarkerClick();
+  }, [animateLiveMarkerTo, attachLiveMarkerClick, mapLoaded]);
+
+  const focusCurrentLocation = useCallback(() => {
+    if (!gMapRef.current) return;
+
+    const position = getResolvedCurrentLocationPoint(true);
+
+    if (!position) {
+      toast.error("Current user location is not available yet.", { title: "Live Location" });
+      return;
+    }
+
+    userAdjustedViewportRef.current = false;
+    withProgrammaticViewport(() => {
+      gMapRef.current.panTo(position);
+      gMapRef.current.setZoom(18);
+    });
+  }, [getResolvedCurrentLocationPoint, withProgrammaticViewport]);
 
   useEffect(() => {
     visitsRef.current = visits;
@@ -503,6 +797,15 @@ const visitMkRef = useRef([]);
   useEffect(() => {
     punchOutLocationRef.current = punchOutLocation;
   }, [punchOutLocation]);
+
+  useEffect(() => {
+    currentLocationPointRef.current = currentLocationPoint;
+    if (isLive) syncLiveMarker(currentLocationPoint);
+  }, [currentLocationPoint, isLive, syncLiveMarker]);
+
+  useEffect(() => {
+    routeModeRef.current = routeMode;
+  }, [routeMode]);
 
   // ── Init Google Map ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -529,6 +832,12 @@ const visitMkRef = useRef([]);
         });
         gMapRef.current.addListener("zoom_changed", () => {
           if (!suppressViewportEventsRef.current) userAdjustedViewportRef.current = true;
+          if (heatmapZoomTimerRef.current) window.clearTimeout(heatmapZoomTimerRef.current);
+          heatmapZoomTimerRef.current = window.setTimeout(() => {
+            if (routeModeRef.current === ROUTE_MODE_ROAD && heatmapPathRef.current.length >= 2) {
+              drawHeatmapRoute(heatmapPathRef.current);
+            }
+          }, 140);
         });
         setMapLoaded(true);
       })
@@ -808,6 +1117,39 @@ useEffect(() => {
       : batch.map((point) => ({ lat: point.lat, lng: point.lng }));
   }
 
+  function fetchRoadConnectorPath(origin, destination) {
+    return new Promise((resolve) => {
+      if (!window.google?.maps || !origin || !destination) {
+        resolve([]);
+        return;
+      }
+
+      const G = window.google.maps;
+      const service = new G.DirectionsService();
+      service.route(
+        {
+          origin: { lat: Number(origin.lat), lng: Number(origin.lng) },
+          destination: { lat: Number(destination.lat), lng: Number(destination.lng) },
+          travelMode: G.TravelMode.DRIVING,
+          provideRouteAlternatives: false,
+        },
+        (result, status) => {
+          if (status !== "OK") {
+            resolve([]);
+            return;
+          }
+
+          const path = result?.routes?.[0]?.overview_path;
+          resolve(
+            Array.isArray(path)
+              ? path.map((point) => ({ lat: point.lat(), lng: point.lng() }))
+              : []
+          );
+        }
+      );
+    });
+  }
+
   function appendPath(target, path) {
     for (const point of path) {
       if (!point || !Number.isFinite(Number(point.lat)) || !Number.isFinite(Number(point.lng))) continue;
@@ -836,11 +1178,13 @@ useEffect(() => {
 
     const snappedPath = [];
     let currentBatch = [points[0]];
+    let lastBatchEnd = points[0];
 
     const flushCurrentBatch = async () => {
       if (currentBatch.length < 2) return;
       const snappedBatch = await fetchSnappedBatch(currentBatch);
       appendPath(snappedPath, snappedBatch);
+      lastBatchEnd = currentBatch[currentBatch.length - 1];
     };
 
     for (let i = 1; i < points.length; i++) {
@@ -855,13 +1199,13 @@ useEffect(() => {
         await flushCurrentBatch();
 
         if (gapMetres > SNAP_TO_ROADS_MAX_GAP_METRES) {
-          appendPath(snappedPath, [
-            { lat: prev.lat, lng: prev.lng },
-            { lat: curr.lat, lng: curr.lng },
-          ]);
+          if (gapMetres <= 30000) {
+            const connectorPath = await fetchRoadConnectorPath(prev, curr);
+            if (connectorPath.length >= 2) appendPath(snappedPath, connectorPath);
+          }
           currentBatch = [curr];
         } else {
-          currentBatch = [prev, curr];
+          currentBatch = [lastBatchEnd, prev, curr].filter(Boolean);
         }
         continue;
       }
@@ -930,7 +1274,49 @@ function buildRoadSnapPoints(rawPoints = [], fallbackPoints = []) {
   return simplified;
 }
 
-function getLineStyle(mode) {
+function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
+  const source = Array.isArray(rawPoints) && rawPoints.length >= 2 ? rawPoints : fallbackPoints;
+  const ordered = orderPointsByTime(source)
+    .map((point) => ({
+      lat: Number(point?.lat),
+      lng: Number(point?.lng),
+      accuracy: Number(point?.accuracy ?? 0),
+      recordedAt: point?.recordedAt || point?.time || null,
+    }))
+    .filter((point) => Number.isFinite(point.lat) && Number.isFinite(point.lng))
+    .filter((point) => !point.accuracy || point.accuracy <= 180);
+
+  const displayPoints = [];
+  for (const point of ordered) {
+    const last = displayPoints[displayPoints.length - 1];
+    if (!last) {
+      displayPoints.push(point);
+      continue;
+    }
+
+    const distM = distMetres(last.lat, last.lng, point.lat, point.lng);
+    if (distM < 2) continue;
+
+    const lastTime = getPointTimestamp(last);
+    const currentTime = getPointTimestamp(point);
+    const elapsedHours =
+      lastTime !== null && currentTime !== null && currentTime > lastTime
+        ? (currentTime - lastTime) / 3600000
+        : null;
+    const speedKmh = elapsedHours ? (distM / 1000) / elapsedHours : 0;
+
+    // This is only for map display. Keep legitimate sparse tracking gaps,
+    // but reject obvious GPS teleports that would draw the route across the map.
+    if (distM > 30000) continue;
+    if (elapsedHours && speedKmh > 180 && distM > 1000) continue;
+
+    displayPoints.push(point);
+  }
+
+  return displayPoints.length >= 2 ? displayPoints : buildRoadSnapPoints(rawPoints, fallbackPoints);
+}
+
+  function getLineStyle(mode) {
   if (mode === ROUTE_MODE_RAW) {
     return {
       casingColor: "#ffffff",
@@ -949,6 +1335,239 @@ function getLineStyle(mode) {
     mainOpacity: 0.96,
   };
 }
+
+  function clearHeatmapRoute() {
+    heatmapRouteRef.current.casings.forEach((line) => line.setMap(null));
+    heatmapRouteRef.current.lines.forEach((line) => line.setMap(null));
+    heatmapRouteRef.current.labels.forEach((label) => label.setMap(null));
+    heatmapRouteRef.current = { casings: [], lines: [], labels: [] };
+  }
+
+  function getRouteSegmentKey(a, b) {
+    const first = `${Number(a.lat).toFixed(4)},${Number(a.lng).toFixed(4)}`;
+    const second = `${Number(b.lat).toFixed(4)},${Number(b.lng).toFixed(4)}`;
+    return first < second ? `${first}|${second}` : `${second}|${first}`;
+  }
+
+  function getHeatmapColor(count, maxCount) {
+    const ratio = maxCount <= 1 ? 0 : Math.min(1, Math.max(0, (count - 1) / (maxCount - 1)));
+    const stops = [
+      { at: 0, color: [248, 113, 113] },
+      { at: 0.35, color: [239, 68, 68] },
+      { at: 0.7, color: [185, 28, 28] },
+      { at: 1, color: [127, 29, 29] },
+    ];
+    const upperIndex = stops.findIndex((stop) => ratio <= stop.at);
+    const upper = stops[Math.max(1, upperIndex)];
+    const lower = stops[stops.indexOf(upper) - 1] || stops[0];
+    const localRatio = upper.at === lower.at ? 0 : (ratio - lower.at) / (upper.at - lower.at);
+    const color = lower.color.map((channel, index) =>
+      Math.round(channel + (upper.color[index] - channel) * localRatio)
+    );
+    return `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
+  }
+
+  function getHeatmapZoomStyle() {
+    const zoom = gMapRef.current?.getZoom?.() || 14;
+    const zoomFactor = Math.min(1.45, Math.max(0.7, zoom / 16));
+    return {
+      zoom,
+      lineFactor: zoomFactor,
+      labelScale: Math.round(10 + zoomFactor * 3),
+      labelFont: Math.round(9 + zoomFactor * 2),
+      labelMinMetres: zoom >= 17 ? 70 : zoom >= 15 ? 120 : 220,
+      maxLabels: zoom >= 17 ? 18 : zoom >= 15 ? 12 : 7,
+    };
+  }
+
+  function createHeatmapBadgeSvg(count, size, fontSize) {
+    const label = `x${count}`;
+    const width = Math.max(size * 2.35, 28 + String(count).length * 7);
+    const height = size * 1.6;
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+        <filter id="shadow" x="-30%" y="-40%" width="160%" height="190%">
+          <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="rgba(15,23,42,0.22)"/>
+        </filter>
+        <rect x="1.5" y="1.5" width="${width - 3}" height="${height - 3}" rx="${height / 2 - 1.5}" fill="#fff" stroke="#b91c1c" stroke-width="2" filter="url(#shadow)"/>
+        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="${fontSize}" font-weight="800" fill="#7f1d1d">${label}</text>
+      </svg>`;
+    return {
+      url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+      width,
+      height,
+    };
+  }
+
+  function buildHeatmapSegments(path = []) {
+    const segments = new Map();
+
+    for (let i = 1; i < path.length; i++) {
+      const prev = path[i - 1];
+      const curr = path[i];
+      if (!prev || !curr) continue;
+      const distance = distMetres(prev.lat, prev.lng, curr.lat, curr.lng);
+      if (!Number.isFinite(distance) || distance < 4 || distance > 250) continue;
+
+      const key = getRouteSegmentKey(prev, curr);
+      const existing = segments.get(key);
+      const start = { lat: Number(prev.lat), lng: Number(prev.lng) };
+      const end = { lat: Number(curr.lat), lng: Number(curr.lng) };
+      if (existing) {
+        existing.count += 1;
+        existing.totalDistance += distance;
+      } else {
+        segments.set(key, {
+          key,
+          count: 1,
+          totalDistance: distance,
+          path: [start, end],
+          mid: {
+            lat: (start.lat + end.lat) / 2,
+            lng: (start.lng + end.lng) / 2,
+          },
+        });
+      }
+    }
+
+    return Array.from(segments.values());
+  }
+
+  function pointsEqual(a, b, precision = 0.00004) {
+    return (
+      Math.abs(Number(a?.lat) - Number(b?.lat)) <= precision &&
+      Math.abs(Number(a?.lng) - Number(b?.lng)) <= precision
+    );
+  }
+
+  function buildContinuousHeatmapRuns(path = []) {
+    const segmentCounts = new Map();
+    const orderedSegments = [];
+
+    for (let i = 1; i < path.length; i++) {
+      const prev = path[i - 1];
+      const curr = path[i];
+      if (!prev || !curr) continue;
+      const distance = distMetres(prev.lat, prev.lng, curr.lat, curr.lng);
+      if (!Number.isFinite(distance) || distance < 4 || distance > 350) continue;
+      const segment = {
+        start: { lat: Number(prev.lat), lng: Number(prev.lng) },
+        end: { lat: Number(curr.lat), lng: Number(curr.lng) },
+        key: getRouteSegmentKey(prev, curr),
+        distance,
+      };
+      segmentCounts.set(segment.key, (segmentCounts.get(segment.key) || 0) + 1);
+      orderedSegments.push(segment);
+    }
+
+    const runs = [];
+    for (const segment of orderedSegments) {
+      const count = segmentCounts.get(segment.key) || 1;
+      const lastRun = runs[runs.length - 1];
+      const lastPoint = lastRun?.path?.[lastRun.path.length - 1];
+      if (
+        lastRun &&
+        lastRun.count === count &&
+        lastPoint &&
+        pointsEqual(lastPoint, segment.start)
+      ) {
+        lastRun.path.push(segment.end);
+        lastRun.totalDistance += segment.distance;
+      } else {
+        runs.push({
+          count,
+          path: [segment.start, segment.end],
+          totalDistance: segment.distance,
+        });
+      }
+    }
+
+    return runs.map((run) => {
+      const middleIndex = Math.floor(run.path.length / 2);
+      const a = run.path[Math.max(0, middleIndex - 1)];
+      const b = run.path[Math.min(run.path.length - 1, middleIndex)];
+      return {
+        ...run,
+        mid: {
+          lat: (Number(a.lat) + Number(b.lat)) / 2,
+          lng: (Number(a.lng) + Number(b.lng)) / 2,
+        },
+      };
+    });
+  }
+
+  function drawHeatmapRoute(path = []) {
+    clearHeatmapRoute();
+    if (!gMapRef.current || !window.google?.maps || routeModeRef.current !== ROUTE_MODE_ROAD) return;
+    if (!Array.isArray(path) || path.length < 2) return;
+
+    const G = window.google.maps;
+    const map = gMapRef.current;
+    const runs = buildContinuousHeatmapRuns(path);
+    if (!runs.length) return;
+
+    const maxCount = Math.max(...runs.map((run) => run.count));
+    const style = getHeatmapZoomStyle();
+
+    runs.forEach((run) => {
+      const countRatio = maxCount <= 1 ? 0 : (run.count - 1) / (maxCount - 1);
+      const mainWeight = Math.round((4 + countRatio * 9) * style.lineFactor);
+      const casingWeight = mainWeight + Math.round(5 * style.lineFactor);
+      const color = getHeatmapColor(run.count, maxCount);
+
+      const casing = new G.Polyline({
+        path: run.path,
+        geodesic: true,
+        strokeColor: "#ffffff",
+        strokeOpacity: 0.9,
+        strokeWeight: casingWeight,
+        map,
+        zIndex: 1000,
+      });
+      const line = new G.Polyline({
+        path: run.path,
+        geodesic: true,
+        strokeColor: color,
+        strokeOpacity: Math.min(0.96, 0.7 + countRatio * 0.22),
+        strokeWeight: mainWeight,
+        map,
+        zIndex: 1001 + Math.min(20, run.count),
+      });
+      heatmapRouteRef.current.casings.push(casing);
+      heatmapRouteRef.current.lines.push(line);
+    });
+
+    const labelCandidates = runs
+      .filter((run) => run.count > 1 && run.totalDistance >= 35)
+      .sort((a, b) => (b.count - a.count) || (b.totalDistance - a.totalDistance));
+    const placed = [];
+
+    for (const run of labelCandidates) {
+      if (heatmapRouteRef.current.labels.length >= style.maxLabels) break;
+      const farEnough =
+        placed.every((point) =>
+          distMetres(point.lat, point.lng, run.mid.lat, run.mid.lng) >= style.labelMinMetres
+        );
+      if (!farEnough) continue;
+
+      const badge = createHeatmapBadgeSvg(run.count, style.labelScale, style.labelFont);
+      const label = new G.Marker({
+        position: run.mid,
+        map,
+        zIndex: 1030 + Math.min(20, run.count),
+        clickable: false,
+        optimized: true,
+        icon: {
+          url: badge.url,
+          size: new G.Size(badge.width, badge.height),
+          scaledSize: new G.Size(badge.width, badge.height),
+          anchor: new G.Point(badge.width / 2, badge.height / 2),
+        },
+      });
+      heatmapRouteRef.current.labels.push(label);
+      placed.push(run.mid);
+    }
+  }
 
   function drawGpsDots(rawPoints = []) {
     if (!gMapRef.current || !window.google?.maps) return;
@@ -1005,19 +1624,24 @@ function getLineStyle(mode) {
       polyRef.current.casing?.setMap(null);
       polyRef.current.main?.setMap(null);
       polyRef.current = { casing: null, main: null };
+      clearHeatmapRoute();
       clearGpsDots();
       syncEndMarker([]);
       syncStartMarker([]);
       updateDistanceStats(0, 0);
       return;
     }
-    const shouldDrawLine = points.length >= 2 && routeMode !== ROUTE_MODE_RAW;
+    const displaySourcePoints = buildDisplayRoutePoints(rawPoints, points);
+    const shouldDrawLine = displaySourcePoints.length >= 2;
     const requestSeq = ++drawRequestSeqRef.current;
     const lineStyle = getLineStyle(routeMode);
-    const roadSourcePoints =
+    let roadSourcePoints =
       routeMode === ROUTE_MODE_ROAD
-        ? buildRoadSnapPoints(rawPoints, points)
-        : points;
+        ? buildRoadSnapPoints(displaySourcePoints, points)
+        : displaySourcePoints;
+    if (roadSourcePoints.length < 2 && displaySourcePoints.length >= 2) {
+      roadSourcePoints = displaySourcePoints;
+    }
 
     let path = roadSourcePoints.map((p) => ({ lat: p.lat, lng: p.lng }));
     if (shouldDrawLine && routeMode === ROUTE_MODE_ROAD) {
@@ -1030,7 +1654,15 @@ function getLineStyle(mode) {
 
     if (requestSeq !== drawRequestSeqRef.current) return;
 
-    if (shouldDrawLine) {
+    if (shouldDrawLine && routeMode === ROUTE_MODE_ROAD) {
+      polyRef.current.casing?.setMap(null);
+      polyRef.current.main?.setMap(null);
+      polyRef.current = { casing: null, main: null };
+      heatmapPathRef.current = path;
+      drawHeatmapRoute(path);
+    } else if (shouldDrawLine) {
+      clearHeatmapRoute();
+      heatmapPathRef.current = [];
       if (polyRef.current.casing && polyRef.current.main) {
         polyRef.current.casing.setPath(path);
         polyRef.current.main.setPath(path);
@@ -1069,32 +1701,18 @@ function getLineStyle(mode) {
       polyRef.current.casing?.setMap(null);
       polyRef.current.main?.setMap(null);
       polyRef.current = { casing: null, main: null };
+      clearHeatmapRoute();
+      heatmapPathRef.current = [];
     }
 
     drawGpsDots(rawPoints);
 
     const last = points[points.length - 1];
     if (last) {
-      if (isLive) {
-        if (liveMkRef.current) {
-          liveMkRef.current.setPosition({ lat: last.lat, lng: last.lng });
-        } else {
-          liveMkRef.current = new G.Marker({
-            position: { lat: last.lat, lng: last.lng },
-            map,
-            title:  "Current Position",
-            zIndex: 20,
-            icon: {
-              path:         G.SymbolPath.CIRCLE,
-              scale:        10,
-              fillColor:    "#ef4444",
-              fillOpacity:  1,
-              strokeColor:  "rgba(239,68,68,0.4)",
-              strokeWeight: 12,
-            },
-          });
-        }
-      } else if (liveMkRef.current) {
+      if (!isLive && liveMkRef.current) {
+        liveMarkerClickRef.current?.remove?.();
+        liveMarkerClickRef.current = null;
+        liveInfoWindowRef.current?.close?.();
         liveMkRef.current.setMap(null);
         liveMkRef.current = null;
       }
@@ -1117,8 +1735,18 @@ function getLineStyle(mode) {
     }
 
     const filteredKm = calcFilteredKm(points);
-    const km = filteredKm > 0 ? filteredKm : calcKm(points);
-    updateDistanceStats(km, points.length);
+    const gpsKm = filteredKm > 0 ? filteredKm : calcKm(points);
+    const visualRouteKm = shouldDrawLine && path.length >= 2 ? calcKm(path) : 0;
+    const km =
+      routeMode === ROUTE_MODE_ROAD && visualRouteKm > 0
+        ? visualRouteKm
+        : gpsKm;
+    updateDistanceStats(km, points.length, {
+      source: routeMode === ROUTE_MODE_ROAD ? "map-road-route" : "map-raw-gps",
+      visualRouteKm,
+      gpsKm,
+      routeMode,
+    });
     console.log(`[drawTrail] ${points.length} points — ${km.toFixed(3)} km`);
   }
 
@@ -1181,30 +1809,69 @@ function getLineStyle(mode) {
   const fetchRoadTravelDistance = useCallback(async () => {
     if (!userId) return;
     setRoadTravel((prev) => ({ ...prev, loading: true }));
-    try {
-      const dateParam = getLocalDateString(selectedDate);
+    const dateParam = getLocalDateString(selectedDate);
+    const requestDistance = async (endpoint) => {
       const res = await fetch(
-        `${API}/api/v1/location/travel-distance?salesmanId=${userId}&date=${dateParam}`,
+        `${API}/api/v1${endpoint}?salesmanId=${userId}&date=${dateParam}`,
         { headers: { Authorization: `Bearer ${getToken()}` } }
       );
 
       if (!res.ok) {
-        setRoadTravel({ totalKm: null, segmentCount: 0, loading: false });
-        return;
+        throw new Error(`Distance request failed with status ${res.status}`);
       }
 
       const data = await res.json();
-      const result = data?.data || data?.result || data || {};
+      return data?.data || data?.result || data || {};
+    };
+
+    try {
+      const result = await requestDistance(
+        hasPunchedOut ? "/location/mapbox-distance" : "/location/travel-distance"
+      );
       const roadKm = Number(result.totalKm);
       setRoadTravel({
         totalKm: Number.isFinite(roadKm) ? roadKm : null,
         segmentCount: Number(result.segmentCount || result.segments?.length || 0),
+        source: result.source || (hasPunchedOut ? "mapbox" : "google-road"),
+        status: result.status || null,
+        quality: result.quality || null,
+        confidence: result.confidence ?? null,
+        mapboxConfigured: result.mapboxConfigured ?? null,
         loading: false,
       });
     } catch {
-      setRoadTravel({ totalKm: null, segmentCount: 0, loading: false });
+      if (hasPunchedOut) {
+        try {
+          const fallback = await requestDistance("/location/travel-distance");
+          const fallbackKm = Number(fallback.totalKm);
+          setRoadTravel({
+            totalKm: Number.isFinite(fallbackKm) ? fallbackKm : null,
+            segmentCount: Number(fallback.segmentCount || fallback.segments?.length || 0),
+            source: fallback.source || "google-road",
+            status: "mapbox_fallback",
+            quality: null,
+            confidence: null,
+            mapboxConfigured: false,
+            loading: false,
+          });
+          return;
+        } catch {
+          // Keep the UI usable even if both distance services fail.
+        }
+      }
+
+      setRoadTravel({
+        totalKm: null,
+        segmentCount: 0,
+        source: null,
+        status: null,
+        quality: null,
+        confidence: null,
+        mapboxConfigured: null,
+        loading: false,
+      });
     }
-  }, [userId, selectedDate]);
+  }, [userId, selectedDate, hasPunchedOut]);
 
   const fetchTotalKm = useCallback(async () => {
     if (!userId) return;
@@ -1324,7 +1991,18 @@ function getLineStyle(mode) {
     polyRef.current = { casing: null, main: null };
     dotsRef.current.forEach(d => d.setMap(null));
     dotsRef.current = [];
-    if (liveMkRef.current) { liveMkRef.current.setMap(null); liveMkRef.current = null; }
+    liveMarkerSmoothedRef.current = null;
+    if (liveMkRef.current) {
+      liveMarkerClickRef.current?.remove?.();
+      liveMarkerClickRef.current = null;
+      liveInfoWindowRef.current?.close?.();
+      if (liveMarkerAnimationRef.current) {
+        cancelAnimationFrame(liveMarkerAnimationRef.current);
+        liveMarkerAnimationRef.current = null;
+      }
+      liveMkRef.current.setMap(null);
+      liveMkRef.current = null;
+    }
     if (endMkRef.current) { endMkRef.current.setMap(null); endMkRef.current = null; }
     allPtsRef.current = [];
     rawPtsRef.current = [];
@@ -1424,7 +2102,12 @@ function getLineStyle(mode) {
       startTracking(
         (allPts) => {
           if (!allPts.length) return;
-          const newPts = allPts.map((p) => ({ lat: p.lat, lng: p.lng, accuracy: p.accuracy }));
+          const newPts = allPts.map((p) => ({
+            lat: p.lat,
+            lng: p.lng,
+            accuracy: p.accuracy,
+            recordedAt: p.recordedAt || p.timestamp || p.time || null,
+          }));
           rawPtsRef.current = newPts;
           const merged = [...allPtsRef.current];
           for (const np of newPts) {
@@ -1453,8 +2136,6 @@ function getLineStyle(mode) {
     if (!isOwner || !isPunchedIn || hasPunchedOut || !mapLoaded || !gMapRef.current) return;
     if (!window.google?.maps) return;
 
-    const G = window.google.maps;
-
     const updateDot = () => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -1462,28 +2143,10 @@ function getLineStyle(mode) {
           const lng = pos.coords.longitude;
           const acc = pos.coords.accuracy ?? 0;
 
-          if (acc > 150) return;
+          if (acc > LIVE_MARKER_MAX_ACCURACY_METRES) return;
 
-          if (liveMkRef.current) {
-            liveMkRef.current.setPosition({ lat, lng });
-          } else if (gMapRef.current) {
-            liveMkRef.current = new G.Marker({
-              position: { lat, lng },
-              map:      gMapRef.current,
-              title:    "Current Location",
-              zIndex:   20,
-              icon: {
-                path:         G.SymbolPath.CIRCLE,
-                scale:        10,
-                fillColor:    "#ef4444",
-                fillOpacity:  1,
-                strokeColor:  "rgba(239,68,68,0.4)",
-                strokeWeight: 12,
-              },
-            });
-          }
-
-          const livePoint = { lat, lng, accuracy: acc };
+          const livePoint = { lat, lng, accuracy: acc, recordedAt: new Date().toISOString() };
+          syncLiveMarker(livePoint);
           const rawMerged = [...rawPtsRef.current];
           appendSequentialPoint(rawMerged, livePoint, 1);
           rawPtsRef.current = rawMerged;
@@ -1524,11 +2187,20 @@ function getLineStyle(mode) {
     updateDot();
     const id = setInterval(updateDot, 10_000);
     return () => clearInterval(id);
-  }, [isOwner, isPunchedIn, hasPunchedOut, mapLoaded, routeMode]);
+  }, [isOwner, isPunchedIn, hasPunchedOut, mapLoaded, routeMode, syncLiveMarker, withProgrammaticViewport]);
 
   // ── Cleanup on unmount ──────────────────────────────────────────────────────
   useEffect(() => {
-    return () => { if (isCurrentlyTracking()) stopTracking(); };
+    return () => {
+      liveMarkerClickRef.current?.remove?.();
+      liveMarkerClickRef.current = null;
+      liveInfoWindowRef.current?.close?.();
+      if (liveMarkerAnimationRef.current) {
+        cancelAnimationFrame(liveMarkerAnimationRef.current);
+        liveMarkerAnimationRef.current = null;
+      }
+      if (isCurrentlyTracking()) stopTracking();
+    };
   }, []);
 
   // ── Socket events ───────────────────────────────────────────────────────────
@@ -1547,7 +2219,15 @@ function getLineStyle(mode) {
     const onLiveUpdate = (data) => {
       if (data.userId && userId && String(data.userId) !== String(userId)) return;
       if (!data.lat || !data.lng) return;
-      const livePoint = { lat: data.lat, lng: data.lng, accuracy: data.accuracy };
+      const livePoint = {
+        lat: data.lat,
+        lng: data.lng,
+        accuracy: data.accuracy,
+        recordedAt: data.recordedAt || data.timestamp || data.time || new Date().toISOString(),
+      };
+      if (!currentLocationPointRef.current) {
+        syncLiveMarker(livePoint);
+      }
       const rawMerged = [...rawPtsRef.current];
       appendSequentialPoint(rawMerged, livePoint, 1);
       rawPtsRef.current = rawMerged;
@@ -1560,9 +2240,6 @@ function getLineStyle(mode) {
           : getEffectiveMoveThreshold(data.accuracy, last.accuracy);
         if (dist < minMoveRequired) {
           console.log(`[Socket] ⏭ ${dist.toFixed(0)} m jitter — skipped`);
-          if (liveMkRef.current) {
-            liveMkRef.current.setPosition({ lat: data.lat, lng: data.lng });
-          }
           return;
         }
       }
@@ -1583,7 +2260,7 @@ function getLineStyle(mode) {
       socket.off("location:live_update", onLiveUpdate);
       socket.off("geofence:alert",       onGeofenceAlert);
     };
-  }, [socket, userId, routeMode]);
+  }, [socket, userId, routeMode, syncLiveMarker]);
 
   useEffect(() => {
     if (!socket || !userId || isOwner) return;
@@ -1631,6 +2308,14 @@ function getLineStyle(mode) {
     iso
       ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
       : null;
+
+  const roadTravelKm = Number(roadTravel.totalKm);
+  const roadTravelLabel =
+    roadTravel.source === "mapbox"
+      ? "Mapbox"
+      : roadTravel.status === "mapbox_not_configured" || roadTravel.source === "fallback"
+        ? "GPS fallback"
+        : "Road";
 
   return (
     <div style={{ position: "relative", width: "100%", height, borderRadius: "inherit" }}>
@@ -1820,6 +2505,42 @@ function getLineStyle(mode) {
         </div>
       )}
 
+      <button
+        type="button"
+        onClick={focusCurrentLocation}
+        title="Go to live user location"
+        aria-label="Go to live user location"
+        style={{
+          position: "absolute",
+          top: !isOwner ? (accuracy != null ? 124 : 90) : (accuracy != null ? 84 : 50),
+          right: 10,
+          zIndex: 1000,
+          border: "1px solid rgba(239,68,68,0.25)",
+          borderRadius: 8,
+          background: "rgba(255,255,255,0.98)",
+          boxShadow: "0 1px 6px rgba(0,0,0,0.12)",
+          color: "#b91c1c",
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          fontSize: 11,
+          fontWeight: 800,
+          padding: "7px 10px",
+          whiteSpace: "nowrap",
+        }}
+      >
+        <span style={{
+          width: 8,
+          height: 8,
+          borderRadius: "50%",
+          background: "#ef4444",
+          boxShadow: "0 0 0 4px rgba(239,68,68,0.16)",
+          display: "inline-block",
+        }} />
+        Live Location
+      </button>
+
       {sockAck && (
         <div style={{
           position: "absolute", bottom: 10, right: 10, zIndex: 1000,
@@ -1873,6 +2594,19 @@ function getLineStyle(mode) {
             </span>
           </>
         )}
+        {roadTravel.loading ? (
+          <>
+            <span style={{ color: "#e2e8f0" }}>|</span>
+            <span style={{ color: "#64748b", fontSize: 11 }}>Checking KM...</span>
+          </>
+        ) : Number.isFinite(roadTravelKm) && roadTravelKm > 0 ? (
+          <>
+            <span style={{ color: "#e2e8f0" }}>|</span>
+            <span style={{ color: "#0f172a", fontSize: 11, fontWeight: 800 }}>
+              {roadTravelLabel} {roadTravelKm.toFixed(2)} km
+            </span>
+          </>
+        ) : null}
         {isLive && (
           <>
             <span style={{ color: "#e2e8f0" }}>|</span>

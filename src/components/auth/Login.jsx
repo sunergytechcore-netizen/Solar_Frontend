@@ -90,8 +90,6 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [localError, setLocalError] = useState(null);
   const [successMessage, setSuccessMessage] = useState("");
-  const [attemptCount, setAttemptCount] = useState(0);
-  const [lockUntil, setLockUntil] = useState(null);
   const [showBackdrop, setShowBackdrop] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState({
     score: 0,
@@ -104,15 +102,8 @@ const Login = () => {
     setLocalError(null);
     setSuccessMessage("");
 
-    // Check if account is locked
-    const lockTime = localStorage.getItem("loginLockUntil");
-    if (lockTime && new Date(lockTime) > new Date()) {
-      setLockUntil(new Date(lockTime));
-      handleError({
-        type: ERROR_TYPES.RATE_LIMIT,
-        message: `Too many failed attempts. Try again after ${formatLockTime(lockTime)}`,
-      });
-    }
+    localStorage.removeItem("loginLockUntil");
+    localStorage.removeItem("failedAttempts");
 
     // Restore remember me email
     const rememberedEmail = localStorage.getItem("rememberedEmail");
@@ -133,32 +124,6 @@ const Login = () => {
       formValid: isFormValid,
     }));
   }, [validation.emailValid, validation.passwordValid]);
-
-  // Handle rate limiting
-  useEffect(() => {
-    if (attemptCount >= 5) {
-      const lockTime = new Date();
-      lockTime.setMinutes(lockTime.getMinutes() + 15);
-      setLockUntil(lockTime);
-      localStorage.setItem("loginLockUntil", lockTime.toISOString());
-      localStorage.setItem("failedAttempts", "0");
-
-      handleError({
-        type: ERROR_TYPES.RATE_LIMIT,
-        message: "Too many failed attempts. Account locked for 15 minutes.",
-      });
-    }
-  }, [attemptCount]);
-
-  // Check if still locked
-  useEffect(() => {
-    if (lockUntil && new Date() > lockUntil) {
-      setLockUntil(null);
-      localStorage.removeItem("loginLockUntil");
-      setAttemptCount(0);
-      setLocalError(null);
-    }
-  }, [lockUntil]);
 
   // Email validation
   const validateEmail = (email) => {
@@ -323,7 +288,6 @@ const Login = () => {
           break;
         case ERROR_TYPES.UNAUTHORIZED:
           errorMessage = "Invalid email or password. Please try again.";
-          setAttemptCount((prev) => prev + 1);
           break;
         case ERROR_TYPES.ACCOUNT_LOCKED:
           errorMessage =
@@ -335,7 +299,6 @@ const Login = () => {
         case ERROR_TYPES.INVALID_CREDENTIALS:
           errorMessage =
             "Invalid credentials. Please check your email and password.";
-          setAttemptCount((prev) => prev + 1);
           break;
         case ERROR_TYPES.RATE_LIMIT:
           errorMessage =
@@ -370,7 +333,6 @@ const Login = () => {
         message: errorMessage,
         type: errorType,
         timestamp: new Date().toISOString(),
-        attempt: attemptCount + 1,
       }),
     );
   };
@@ -439,14 +401,6 @@ const Login = () => {
       return;
     }
 
-    if (lockUntil && new Date(lockUntil) > new Date()) {
-      handleError({
-        type: ERROR_TYPES.RATE_LIMIT,
-        message: `Too many failed attempts. Try again after ${formatLockTime(lockUntil)}`,
-      });
-      return;
-    }
-
     setTouched({
       email: true,
       password: true,
@@ -480,7 +434,6 @@ const Login = () => {
       //console.log("Login result:", result);
 
       if (result?.success) {
-        setAttemptCount(0);
         localStorage.removeItem("loginLockUntil");
         localStorage.removeItem("failedAttempts");
 
@@ -536,21 +489,6 @@ const Login = () => {
 
   const handleClickShowPassword = () => {
     setShowPassword(!showPassword);
-  };
-
-  const formatLockTime = (lockTime) => {
-    if (!lockTime) return "";
-    const now = new Date();
-    const lockDate = new Date(lockTime);
-    const diffMinutes = Math.ceil((lockDate - now) / (1000 * 60));
-
-    if (diffMinutes <= 0) return "now";
-    if (diffMinutes < 60)
-      return `${diffMinutes} minute${diffMinutes > 1 ? "s" : ""}`;
-
-    const hours = Math.floor(diffMinutes / 60);
-    const minutes = diffMinutes % 60;
-    return `${hours} hour${hours > 1 ? "s" : ""} ${minutes > 0 ? `${minutes} minute${minutes > 1 ? "s" : ""}` : ""}`;
   };
 
   const handleKeyDown = (e) => {
@@ -618,14 +556,6 @@ const Login = () => {
             >
               {error.message}
             </Typography>
-            {isRateLimit && lockUntil && (
-              <Typography
-                variant="caption"
-                sx={{ mt: 0.5, display: "block", color: COLOR }}
-              >
-                Lock expires: {new Date(lockUntil).toLocaleTimeString()}
-              </Typography>
-            )}
             {isNetworkError && (
               <Typography
                 variant="caption"
@@ -640,14 +570,6 @@ const Login = () => {
                 sx={{ mt: 0.5, display: "block", color: COLOR }}
               >
                 Contact your administrator for system access
-              </Typography>
-            )}
-            {attemptCount > 0 && attemptCount < 5 && !isPermissionError && (
-              <Typography
-                variant="caption"
-                sx={{ mt: 0.5, display: "block", color: COLOR }}
-              >
-                Failed attempts: {attemptCount}/5
               </Typography>
             )}
           </Box>
@@ -931,31 +853,6 @@ const Login = () => {
             {/* Error Message */}
             {renderErrorMessage()}
 
-            {/* Warning for remaining attempts */}
-            {attemptCount >= 3 && attemptCount < 5 && !lockUntil && (
-              <Alert
-                severity="warning"
-                sx={{
-                  width: "100%",
-                  mb: 2,
-                  borderRadius: 2,
-                  fontSize: "0.875rem",
-                  py: 0.5,
-                  backgroundColor: "rgba(69, 105, 234, 0.1)",
-                  border: `1px solid ${COLOR}`,
-                  "& .MuiAlert-icon": {
-                    color: COLOR,
-                  },
-                }}
-              >
-                <Typography variant="caption" sx={{ color: COLOR_DARK }}>
-                  <strong>Warning:</strong> {5 - attemptCount} attempt
-                  {5 - attemptCount > 1 ? "s" : ""} remaining before account
-                  lock.
-                </Typography>
-              </Alert>
-            )}
-
             <Box
               component="form"
               id="login-form"
@@ -991,7 +888,6 @@ const Login = () => {
                   onKeyDown={handleKeyDown}
                   error={touched.email && Boolean(errors.email)}
                   placeholder="Enter your email"
-                  disabled={lockUntil && new Date(lockUntil) > new Date()}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -1089,7 +985,6 @@ const Login = () => {
                   onKeyDown={handleKeyDown}
                   error={touched.password && Boolean(errors.password)}
                   placeholder="Enter your password"
-                  disabled={lockUntil && new Date(lockUntil) > new Date()}
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
@@ -1110,9 +1005,6 @@ const Login = () => {
                         <IconButton
                           onClick={handleClickShowPassword}
                           edge="end"
-                          disabled={
-                            lockUntil && new Date(lockUntil) > new Date()
-                          }
                           sx={{
                             color: errors.password
                               ? "error.main"
@@ -1200,7 +1092,6 @@ const Login = () => {
                         color: COLOR,
                       },
                     }}
-                    disabled={lockUntil && new Date(lockUntil) > new Date()}
                   />
                 }
                 label={
@@ -1221,7 +1112,7 @@ const Login = () => {
                 type="submit"
                 fullWidth
                 variant="contained"
-                disabled={loading || (lockUntil && new Date(lockUntil) > new Date())}
+                disabled={loading}
                 sx={{
                   mt: { xs: 0.5, sm: 1, md: 1.5 },
                   mb: { xs: 1.5, sm: 2, md: 2.5 },

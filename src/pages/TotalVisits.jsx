@@ -305,8 +305,32 @@ const formatDate = (dateString, formatStr = "dd MMM yyyy, hh:mm a") => {
 
 const formatTime = (timeString) => {
   if (!timeString) return "Not set";
-  return timeString;
+  const value = String(timeString).trim();
+  const isoDate = parseISO(value);
+  if (isValid(isoDate)) return format(isoDate, "hh:mm a");
+
+  const timeMatch = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (timeMatch) {
+    const date = new Date();
+    date.setHours(Number(timeMatch[1]), Number(timeMatch[2]), 0, 0);
+    return format(date, "hh:mm a");
+  }
+
+  return value;
 };
+
+const getVisitDateValue = (visit) =>
+  visit?.visitDate || visit?.createdAt || visit?.updatedAt || null;
+
+const getVisitTimeValue = (visit) =>
+  visit?.visitTime || visit?.createdAt || visit?.updatedAt || visit?.visitDate || null;
+
+const getVisitLocationValue = (visit) =>
+  visit?.visitLocation ||
+  visit?.locationName ||
+  visit?.address ||
+  [visit?.city, visit?.pincode].filter(Boolean).join(", ") ||
+  "";
 
 const parseVisitTime = (timeString) => {
   if (!timeString) return null;
@@ -1064,29 +1088,25 @@ const MobileVisitCard = ({ visit, onView, onEdit }) => {
   sx={{ fontSize: 14, color: alpha(PRIMARY_COLOR, 0.6) }}
 />
 <Typography variant="body2" fontWeight={500}>
-  {visit.visitDate
-    ? formatDate(visit.visitDate, "dd MMM yyyy")
-    : formatDate(visit.createdAt, "dd MMM yyyy")}
+  {formatDate(getVisitDateValue(visit), "dd MMM yyyy")}
 </Typography>
 <FiberManualRecord sx={{ fontSize: 4, color: "text.disabled" }} />
 <AccessTime
   sx={{ fontSize: 14, color: alpha(PRIMARY_COLOR, 0.6) }}
 />
 <Typography variant="body2" fontWeight={500}>
-  {visit.visitTime
-    ? formatTime(visit.visitTime)
-    : formatDate(visit.createdAt, "hh:mm a")}
+  {formatTime(getVisitTimeValue(visit))}
 </Typography>
 
 
           </Stack>
-          {visit.visitLocation && (
+          {getVisitLocationValue(visit) && (
             <Stack direction="row" spacing={0.5} alignItems="flex-start">
               <LocationOn
                 sx={{ fontSize: 14, color: alpha(PRIMARY_COLOR, 0.6), mt: 0.3 }}
               />
               <Typography variant="caption" color="text.secondary" noWrap>
-                {visit.visitLocation}
+                {getVisitLocationValue(visit)}
               </Typography>
             </Stack>
           )}
@@ -1371,22 +1391,14 @@ const ViewVisitModal = React.memo(
                     Visit Date
                   </Typography>
                   <Typography variant="body2" fontWeight={500}>
-  {visit.visitDate
-    ? formatDate(visit.visitDate, "dd MMM yyyy")
-    : formatDate(visit.createdAt, "dd MMM yyyy")}
+  {formatDate(getVisitDateValue(visit), "dd MMM yyyy")}
 </Typography>
 <FiberManualRecord sx={{ fontSize: 4, color: "text.disabled" }} />
 <AccessTime sx={{ fontSize: 14, color: alpha(PRIMARY_COLOR, 0.6) }} />
 <Typography variant="body2" fontWeight={500}>
-  {visit.visitTime
-    ? formatTime(visit.visitTime)
-    : formatDate(visit.createdAt, "hh:mm a")}
+  {formatTime(getVisitTimeValue(visit))}
 </Typography>
 
-                  <Typography variant="body2" fontWeight={500}>
-                    {formatTime(visit.visitTime)}
-                  </Typography>
-                
                 </Box>
               </Stack>
             </Paper>
@@ -1398,7 +1410,7 @@ const ViewVisitModal = React.memo(
         icon: <LocationOn />,
         content: (
           <Stack spacing={2.5}>
-            {visit.visitLocation && (
+            {getVisitLocationValue(visit) && (
               <Paper
                 elevation={0}
                 sx={{
@@ -1422,7 +1434,7 @@ const ViewVisitModal = React.memo(
                   <LocationOn sx={{ fontSize: 20 }} /> Visit Location
                 </Typography>
                 <Typography variant="body2" sx={{ wordBreak: "break-word" }}>
-                  {visit.visitLocation}
+                  {getVisitLocationValue(visit)}
                 </Typography>
               </Paper>
             )}
@@ -1720,7 +1732,7 @@ const EditVisitModal = React.memo(
               ? parseISO(visit.visitDate)
               : null,
           visitTime: parseVisitTime(visit.visitTime),
-          visitLocation: visit.visitLocation || "",
+          visitLocation: getVisitLocationValue(visit),
           status: visit.status || "Visit",
           visitNotes: visit.visitNotes || "",
           followUpAction: visit.followUpAction || "",
@@ -2555,7 +2567,7 @@ export default function TotalVisitsPage() {
             (visit.lastName?.toLowerCase() || "").includes(query) ||
             (visit.email?.toLowerCase() || "").includes(query) ||
             (visit.phone || "").includes(query) ||
-            (visit.visitLocation?.toLowerCase() || "").includes(query) ||
+            (getVisitLocationValue(visit).toLowerCase() || "").includes(query) ||
             // Also search in visitNotes so 'Other' visits are findable by description
             (visit.visitNotes?.toLowerCase() || "").includes(query),
         );
@@ -2570,9 +2582,10 @@ export default function TotalVisitsPage() {
       if (dateFilter.startDate && isValid(dateFilter.startDate)) {
         const start = startOfDay(new Date(dateFilter.startDate));
         filtered = filtered.filter((visit) => {
-          if (!visit.visitDate) return false;
+          const dateValue = getVisitDateValue(visit);
+          if (!dateValue) return false;
           try {
-            const visitDate = parseISO(visit.visitDate);
+            const visitDate = parseISO(dateValue);
             return isValid(visitDate) && visitDate >= start;
           } catch {
             return false;
@@ -2583,9 +2596,10 @@ export default function TotalVisitsPage() {
       if (dateFilter.endDate && isValid(dateFilter.endDate)) {
         const end = endOfDay(new Date(dateFilter.endDate));
         filtered = filtered.filter((visit) => {
-          if (!visit.visitDate) return false;
+          const dateValue = getVisitDateValue(visit);
+          if (!dateValue) return false;
           try {
-            const visitDate = parseISO(visit.visitDate);
+            const visitDate = parseISO(dateValue);
             return isValid(visitDate) && visitDate <= end;
           } catch {
             return false;
@@ -2608,8 +2622,8 @@ export default function TotalVisitsPage() {
           let bVal = b[sortConfig.key];
 
           if (sortConfig.key === "visitDate") {
-            aVal = aVal ? parseISO(aVal) : new Date(0);
-            bVal = bVal ? parseISO(bVal) : new Date(0);
+            aVal = getVisitDateValue(a) ? parseISO(getVisitDateValue(a)) : new Date(0);
+            bVal = getVisitDateValue(b) ? parseISO(getVisitDateValue(b)) : new Date(0);
           } else if (sortConfig.key === "firstName") {
             aVal = `${a.firstName || ""} ${a.lastName || ""}`.toLowerCase();
             bVal = `${b.firstName || ""} ${b.lastName || ""}`.toLowerCase();
@@ -3557,22 +3571,18 @@ export default function TotalVisitsPage() {
                         <TableCell sx={{ verticalAlign: "top" }}>
                           <Box>
                             <Typography variant="body2" fontWeight={500}>
-                              {visit.visitDate
-                                ? formatDate(visit.visitDate, "dd MMM yyyy")
-                                : formatDate(visit.createdAt, "dd MMM yyyy")}
+                              {formatDate(getVisitDateValue(visit), "dd MMM yyyy")}
                             </Typography>
                             <Typography
                               variant="caption"
                               color="text.secondary"
                               sx={{ display: "block", mt: 0.5 }}
                             >
-                              {visit.visitTime
-                                ? formatTime(visit.visitTime)
-                                : formatDate(visit.createdAt, "hh:mm a")}
+                              {formatTime(getVisitTimeValue(visit))}
                             </Typography>
                           </Box>
                         </TableCell>
-                        <TableCell>{visit.visitLocation || "—"}</TableCell>
+                        <TableCell>{getVisitLocationValue(visit) || "—"}</TableCell>
                         <TableCell>
                           <Typography
                             variant="body2"

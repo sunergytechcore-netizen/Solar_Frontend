@@ -1,8 +1,14 @@
 import axios from 'axios';
 
+const getApiBaseUrl = () => {
+  const rawUrl = process.env.REACT_APP_API_URL || 'https://solar-backend-2-r6k9.onrender.com/api/v1';
+  const cleanUrl = rawUrl.trim().replace(/\/+$/, '');
+  return cleanUrl.endsWith('/api/v1') ? cleanUrl : `${cleanUrl}/api/v1`;
+};
+
 // Create axios instance
 const axiosInstance = axios.create({
-  baseURL: '  https://solar-backend-2-r6k9.onrender.com/api/v1',
+  baseURL: getApiBaseUrl(),
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
