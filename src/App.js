@@ -30,6 +30,7 @@ import Disbursement from "./pages/Disbursement";
 import LeadOverview from "./pages/LeadOverview";
 import BankAtPending from "./pages/BankAtPending";
 import Attandance from "./pages/Attandance";
+import AttendanceHistory from "./pages/AttendanceHistory";
 import VisitDetails from "./pages/AddVisit";
 import TeamTracking from "./pages/TeamTracking";
 import MemberVisitHistory from "./pages/Membervisithistory";
@@ -137,6 +138,14 @@ function App() {
                           element={
                             <ProtectedRoute allowedRoles={["Head_office","ZSM","ASM"]}>
                               <Attandance />
+                            </ProtectedRoute>
+                          }
+                        />
+                        <Route
+                          path="attendance-history/:userId"
+                          element={
+                            <ProtectedRoute allowedRoles={["Head_office","ZSM","ASM","TEAM"]}>
+                              <AttendanceHistory />
                             </ProtectedRoute>
                           }
                         />

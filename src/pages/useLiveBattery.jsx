@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import axios from "axios";
 
-const API = "https://solar-backend-2-r6k9.onrender.com";
+const API = "http://localhost:8081";
 
 export const useLiveBattery = (userId, token) => {
   const [percentage, setPercentage]   = useState(null);   // 0–100 or null if unavailable

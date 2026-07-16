@@ -21,7 +21,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import LiveTrackMap from "../utils/Livetrackmap";
 
-const API = "https://solar-backend-2-r6k9.onrender.com";
+const API = "http://localhost:8081";
 
 const avatarColors = [
   "#4569ea", "#7c3aed", "#0ea5e9", "#f59e0b",
@@ -1384,6 +1384,7 @@ const TeamAttendance = () => {
               label="Office Punch In Time"
               type="time"
               value={attendanceSettings.officePunchInTime}
+              helperText="Use 24-hour time, for example 08:00"
               onChange={(e) =>
                 setAttendanceSettings((prev) => ({
                   ...prev,
@@ -1396,6 +1397,7 @@ const TeamAttendance = () => {
               label="Office Punch Out Time"
               type="time"
               value={attendanceSettings.officePunchOutTime}
+              helperText="Use 24-hour time. For 6 PM enter 18:00, not 06:00."
               onChange={(e) =>
                 setAttendanceSettings((prev) => ({
                   ...prev,

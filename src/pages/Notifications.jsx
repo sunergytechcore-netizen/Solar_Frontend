@@ -17,7 +17,7 @@ import {
 } from "@mui/icons-material";
 
 const PRIMARY = "#4569ea";
-const API = "https://solar-backend-2-r6k9.onrender.com/api/v1";
+const API = "http://localhost:8081/api/v1";
 
 const getToken = () =>
   localStorage.getItem("token") ||

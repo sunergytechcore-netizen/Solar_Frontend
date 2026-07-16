@@ -22,7 +22,7 @@ import {
   Dashboard, ExpandMore, Search, FilterAlt, Clear,
   Refresh, GpsFixed, GpsNotFixed, Timer, PlayArrow, Home,
   Business, MyLocation, FileDownload, Print, ContentCopy,
-  Deselect, ArrowBack, Phone, Email,
+  Deselect, ArrowBack, Phone, Email, History,
 } from "@mui/icons-material";
 import axios from "axios";
 import { useAuth } from "../contexts/AuthContext";
@@ -42,7 +42,7 @@ import {
 import { useSocket } from "../utils/Usesocket.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const API       = "https://solar-backend-2-r6k9.onrender.com";
+const API       = "http://localhost:8081";
 const PRIMARY   = "#4569ea";
 const SECONDARY = "#1a237e";
 const SUCCESS   = "#22c55e";
@@ -511,6 +511,60 @@ const BulkExportMenu = ({ selectedRecords, allRecords, onSnack, size = "small" }
 };
 
 // ─── MobileLogCard ────────────────────────────────────────────────────────────
+const getDisplayWorkHours = (entry) => {
+  if (!entry || entry._isAbsentRow) return "—";
+
+  const formatMinutes = (totalMinutes) => {
+    const safeMinutes = Number.isFinite(Number(totalMinutes)) ? Math.round(Number(totalMinutes)) : 0;
+    const hours = Math.floor(safeMinutes / 60);
+    const minutes = safeMinutes % 60;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  };
+
+  const cleanHoursLabel = (value) => {
+    if (!value || value === "00:00") return "";
+    const match = String(value).match(/^(\d+):(\d+(?:\.\d+)?)/);
+    if (!match) return "";
+    const hours = Number(match[1]);
+    const minutes = Math.floor(Number(match[2]));
+    if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return "";
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  };
+
+  const saved = entry.workHoursFormatted;
+  if (entry.punchOut?.time) {
+    const savedLabel = cleanHoursLabel(saved);
+    if (savedLabel) return savedLabel;
+
+    if (entry.punchIn?.time) {
+      const diffMs = new Date(entry.punchOut.time).getTime() - new Date(entry.punchIn.time).getTime();
+      if (Number.isFinite(diffMs) && diffMs > 0) return formatMinutes(diffMs / 60000);
+    }
+
+    if (Number.isFinite(Number(entry.workHours)) && Number(entry.workHours) > 0) {
+      return formatMinutes(Number(entry.workHours) * 60);
+    }
+
+    return "—";
+  }
+
+  if (entry.punchIn?.time) {
+    const punchDate = new Date(entry.date || entry.punchIn.time).toDateString();
+    const today = new Date().toDateString();
+    if (punchDate === today) {
+      const diffMs = Date.now() - new Date(entry.punchIn.time).getTime();
+      if (Number.isFinite(diffMs) && diffMs > 0) {
+        const totalMinutes = Math.floor(diffMs / 60000);
+        const hours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+        return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+      }
+    }
+  }
+
+  return "—";
+};
+
 const MobileLogCard = ({ entry, onView, onDelete, canDelete, index }) => {
   const [exp, setExp] = useState(false);
   const cfg = STATUS_CONFIG[entry.status] || STATUS_CONFIG.present;
@@ -561,7 +615,7 @@ const MobileLogCard = ({ entry, onView, onDelete, canDelete, index }) => {
 {/* Hours */}
 <Grid item xs={4}>
   <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.25, fontSize: "0.68rem" }}>Hours</Typography>
-  <Typography variant="body2" fontWeight={700} color={PRIMARY}>{entry.workHoursFormatted || "—"}</Typography>
+  <Typography variant="body2" fontWeight={700} color={PRIMARY}>{getDisplayWorkHours(entry)}</Typography>
 </Grid>
 
 {/* ✅ Missed punch-out warning — full width below the 3 cols */}
@@ -738,6 +792,12 @@ export default function Attendance() {
   const [punchLoading, setPunchLoading] = useState(false);
   const [punchState,   setPunchState]   = useState({ stage: null, mode: "in" });
   const [locationRequesting, setLocationRequesting] = useState(false);
+  const [, setClockTick] = useState(0);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => setClockTick((tick) => tick + 1), 60000);
+    return () => clearInterval(intervalId);
+  }, []);
 
   const [selectedIds, setSelectedIds] = useState(new Set());
   const selectedRecords = useMemo(() => (attendances || []).filter((a) => selectedIds.has(a._id || a.id)), [attendances, selectedIds]);
@@ -1165,6 +1225,25 @@ export default function Attendance() {
               </>
             )}
             {!isMobile && mergedLog.length > 0 && <BulkExportMenu selectedRecords={selectedRecords} allRecords={attendances || []} onSnack={showSnack} />}
+            {user?._id && (
+              <Button
+                variant="contained"
+                startIcon={<History />}
+                onClick={() => navigate(`/attendance-history/${isAdminView ? paramUserId : user._id}`, {
+                  state: {
+                    memberName: memberInfo.memberName || user?.name || user?.firstName || "Selected User",
+                    memberRole: memberInfo.memberRole || user?.role,
+                    memberPhone: memberInfo.memberPhone || user?.phoneNumber || user?.phone,
+                    memberEmail: memberInfo.memberEmail || user?.email,
+                    fromAttendance: true,
+                  },
+                })}
+                size={isMobile ? "small" : "medium"}
+                sx={{ bgcolor: "#ea6a2a", color: "#fff", borderRadius: 2.5, fontWeight: 800, "&:hover": { bgcolor: "#d85c1f" } }}
+              >
+                History
+              </Button>
+            )}
             <Button variant="contained" startIcon={<Refresh />} onClick={loadData} disabled={loading} size={isMobile ? "small" : "medium"} sx={{ bgcolor: "rgba(255,255,255,.15)", color: "#fff", borderRadius: 2.5, "&:hover": { bgcolor: "rgba(255,255,255,.25)" } }}>Refresh</Button>
             {isMobile && <Button variant="contained" startIcon={<FilterAlt />} onClick={() => setDrawerOpen(true)} size="small" sx={{ bgcolor: "rgba(255,255,255,.15)", color: "#fff", borderRadius: 2.5, "&:hover": { bgcolor: "rgba(255,255,255,.25)" }, position: "relative" }}>Filter{activeFilterCount > 0 && <Badge badgeContent={activeFilterCount} color="error" sx={{ position: "absolute", top: -8, right: -8 }} />}</Button>}
           </Stack>
@@ -1477,7 +1556,33 @@ export default function Attendance() {
                     {someSelected && !isMobile && <Chip size="small" label={`${selectedIds.size} selected`} onDelete={() => setSelectedIds(new Set())} sx={{ bgcolor: alpha(PRIMARY, 0.1), color: PRIMARY, fontWeight: 700, height: 20, fontSize: "0.68rem" }} />}
                   </Stack>
                 </Box>
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" justifyContent="flex-end">
+                  {(isAdminView ? paramUserId : user?._id) && (
+                    <Button
+                      variant="contained"
+                      startIcon={<History />}
+                      onClick={() => navigate(`/attendance-history/${isAdminView ? paramUserId : user._id}`, {
+                        state: {
+                          memberName: memberInfo.memberName || user?.name || user?.firstName || "Selected User",
+                          memberRole: memberInfo.memberRole || user?.role,
+                          memberPhone: memberInfo.memberPhone || user?.phoneNumber || user?.phone,
+                          memberEmail: memberInfo.memberEmail || user?.email,
+                          fromAttendance: true,
+                        },
+                      })}
+                      size="small"
+                      sx={{
+                        bgcolor: "#ea6a2a",
+                        color: "#fff",
+                        borderRadius: 2.5,
+                        fontWeight: 800,
+                        boxShadow: "0 8px 20px rgba(234,106,42,0.24)",
+                        "&:hover": { bgcolor: "#d85c1f" },
+                      }}
+                    >
+                      History
+                    </Button>
+                  )}
                   {isMobile && mergedLog.length > 0 && <BulkExportMenu selectedRecords={selectedRecords} allRecords={attendances || []} onSnack={showSnack} />}
                   {loading && <CircularProgress size={20} sx={{ color: PRIMARY }} />}
                 </Stack>
@@ -1565,7 +1670,7 @@ export default function Attendance() {
     <Typography variant="body2" color="text.disabled">—</Typography>
   )}
 </TableCell>
-                                <TableCell><Typography variant="body2" fontWeight={700} color={isAbsent ? DANGER : PRIMARY}>{a.workHoursFormatted || "—"}</Typography></TableCell>
+                                <TableCell><Typography variant="body2" fontWeight={700} color={isAbsent ? DANGER : PRIMARY}>{getDisplayWorkHours(a)}</Typography></TableCell>
                                 <TableCell>
   <Stack spacing={0.5} alignItems="flex-start">
     <StatusBadge status={a.status || "present"} />
