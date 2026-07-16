@@ -16,7 +16,7 @@
 
 import { toast } from "../components/useToast.jsx";
 
-const API = "http://localhost:8081";
+const API = "https://solar-backend-2-r6k9.onrender.com";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 

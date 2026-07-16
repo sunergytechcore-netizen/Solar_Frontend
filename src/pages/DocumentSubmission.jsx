@@ -152,7 +152,7 @@ const ALLOWED_FILE_TYPES = [
 
 const IMAGE_DOCUMENT_REGEX = /\.(jpg|jpeg|png|gif|bmp|webp)(\?.*)?$/i;
 const PDF_DOCUMENT_REGEX = /\.pdf(\?.*)?$/i;
-const DOCUMENT_BASE_URL = "http://localhost:8081";
+const DOCUMENT_BASE_URL = "https://solar-backend-2-r6k9.onrender.com";
 
 const normalizeHostedDocumentUrl = (url) => {
   if (!url) return "";
@@ -161,7 +161,7 @@ const normalizeHostedDocumentUrl = (url) => {
     try {
       const parsed = new URL(url);
       if (
-        ["backend.sunergytechsolar.com", "localhost", "127.0.0.1"].includes(parsed.hostname) ||
+        ["backend.sunergytechsolar.com", "solar-backend-2-r6k9.onrender.com"].includes(parsed.hostname) ||
         parsed.hostname.endsWith(".local")
       ) {
         return `${DOCUMENT_BASE_URL}${parsed.pathname}${parsed.search}${parsed.hash}`;

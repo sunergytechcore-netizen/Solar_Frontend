@@ -18,15 +18,12 @@ import { useAuth } from "../contexts/AuthContext";
 import { stopTracking, isCurrentlyTracking } from "../utils/Locationtracker.js";
 import LiveTrackingMap from "../utils/Livetrackmap.jsx";
 
-const BASE_URL = "http://localhost:8081/api/v1";
+const BASE_URL = "https://solar-backend-2-r6k9.onrender.com/api/v1";
 const BACKEND_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
 const PHOTO_BACKEND_ORIGINS = [
   BACKEND_ORIGIN,
 ].filter((origin, index, list) => origin && list.indexOf(origin) === index);
 const KNOWN_BACKEND_HOSTS = new Set([
-  "localhost",
-  "127.0.0.1",
-  "::1",
   "solar-backend-2-r6k9.onrender.com",
 ]);
 
