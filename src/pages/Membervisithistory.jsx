@@ -72,6 +72,17 @@ const apiFetch = async (path, params = {}, options = {}) => {
 
 const fmt = (d) => d ? new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 
+const formatLastSeen = (date) => {
+  const ms = new Date(date || 0).getTime();
+  if (!Number.isFinite(ms) || ms <= 0) return "No update";
+  const mins = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem ? `${hours}h ${rem}m ago` : `${hours}h ago`;
+};
+
 const formatDurationFrom = (from) => {
   const startMs = new Date(from || 0).getTime();
   if (!Number.isFinite(startMs) || startMs <= 0) return "";
@@ -832,6 +843,8 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
   const [punchBatteryInfo, setPunchBatteryInfo] = useState({ percentage: null, isCharging: false, recordedAt: null });
   const [punchOutBatteryInfo, setPunchOutBatteryInfo] = useState({ percentage: null, isCharging: false, recordedAt: null });
   const [trackingStatus, setTrackingStatus] = useState(null);
+  const [latestLocation, setLatestLocation] = useState(null);
+  const [latestLocationLoading, setLatestLocationLoading] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
   const [resolvedPhotoUrls, setResolvedPhotoUrls] = useState({});
 
@@ -877,6 +890,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     setMapDistance(null);
     setDetectedStops([]);
     setTrackingStatus(null);
+    setLatestLocation(null);
   }, [targetUserId]);
 
   const fetchPunchInStatus = useCallback(async () => {
@@ -1134,6 +1148,41 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     }
   }, [targetUserId]);
 
+  const fetchLatestLocation = useCallback(async () => {
+    if (!targetUserId) return;
+    try {
+      setLatestLocationLoading(true);
+      let data = null;
+
+      try {
+        const latestRes = await apiFetch("/location/latest", { salesmanId: targetUserId });
+        data = latestRes?.data || latestRes?.result || latestRes;
+      } catch (latestError) {
+        console.warn("Latest location endpoint failed, falling back to today's trail:", latestError.message);
+      }
+
+      if (!data) {
+        const now = new Date();
+        const startTime = new Date(now);
+        startTime.setHours(0, 0, 0, 0);
+        const trailRes = await apiFetch("/location/today", {
+          salesmanId: targetUserId,
+          startTime: startTime.toISOString(),
+          endTime: now.toISOString(),
+        });
+        const trail = trailRes?.data || trailRes?.result || trailRes || [];
+        data = Array.isArray(trail) ? trail[trail.length - 1] || null : null;
+      }
+
+      setLatestLocation(data || null);
+    } catch (error) {
+      console.warn("Latest location fetch failed:", error.message);
+      setLatestLocation(null);
+    } finally {
+      setLatestLocationLoading(false);
+    }
+  }, [targetUserId]);
+
   const authUserId = authUser?._id || authUser?.id || authUser?.userId || null;
   const selectedMember = location.state || {};
   const memberName =
@@ -1165,7 +1214,8 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     fetchRoadDistance();
     fetchDetectedStops();
     fetchLatestBattery();
-  }, [filters, userId, authUserId, targetUserId, fetchVisits, fetchStats, fetchPunchInStatus, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchLatestBattery]);
+    fetchLatestLocation();
+  }, [filters, userId, authUserId, targetUserId, fetchVisits, fetchStats, fetchPunchInStatus, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchLatestBattery, fetchLatestLocation]);
 
   const handleRefresh = () => {
     setPage(1);
@@ -1176,6 +1226,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     fetchRoadDistance();
     fetchDetectedStops();
     fetchLatestBattery();
+    fetchLatestLocation();
   };
 
   useEffect(() => {
@@ -1196,6 +1247,14 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     }, 12_000);
     return () => clearInterval(interval);
   }, [targetUserId, hasPunchedOut, fetchVisits, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchPunchInStatus, fetchLatestBattery]);
+
+  useEffect(() => {
+    if (!targetUserId) return;
+    const interval = setInterval(() => {
+      fetchLatestLocation();
+    }, 300_000);
+    return () => clearInterval(interval);
+  }, [targetUserId, fetchLatestLocation]);
 
   // ── Derived stats ──────────────────────────────────────────────────────────
   const visibleVisits   = visits.filter(
@@ -1243,7 +1302,16 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     status: "Auto Stop",
   }));
   const latestDetectedStop = sortedDetectedStops[sortedDetectedStops.length - 1] || null;
-  const currentMapLocationPoint = isPunchedIn && !hasPunchedOut ? latestDetectedStop : null;
+  const latestLocationPoint = latestLocation && Number.isFinite(Number(latestLocation.lat)) && Number.isFinite(Number(latestLocation.lng))
+    ? {
+        lat: Number(latestLocation.lat),
+        lng: Number(latestLocation.lng),
+        address: latestLocation.address || latestLocation.shortAddress || null,
+        locationName: "Current Location",
+        recordedAt: latestLocation.recordedAt || latestLocation.createdAt || null,
+      }
+    : null;
+  const currentMapLocationPoint = isPunchedIn && !hasPunchedOut ? latestLocationPoint || latestDetectedStop : null;
   const currentBatteryInfo = liveBatteryInfo.percentage !== null ? liveBatteryInfo : punchBatteryInfo;
   const timelineBatteryInfo = punchBatteryInfo;
   const punchOutBatteryChip = getBatteryChipStyle(punchOutBatteryInfo.percentage);
@@ -1586,6 +1654,49 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
                     <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>mins</Typography>
                   </Typography>
                 )}
+              </Box>
+            </Box>
+
+            <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)" }}>
+              <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
+                <Box sx={{ display: "flex", gap: 1.5, minWidth: 0, flex: 1 }}>
+                  <Box sx={{ width: 40, height: 40, borderRadius: "12px", bgcolor: alpha(SUCCESS, 0.12), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <MyLocation sx={{ color: SUCCESS, fontSize: 21 }} />
+                  </Box>
+                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Typography sx={{ color: "#64748b", fontWeight: 700, fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Current Location
+                    </Typography>
+                    {latestLocationLoading && !latestLocation ? (
+                      <Box sx={{ mt: 1 }}>
+                        <Skeleton width="70%" height={24} />
+                        <Skeleton width="42%" height={18} />
+                      </Box>
+                    ) : latestLocationPoint ? (
+                      <>
+                        <Typography sx={{ mt: 0.7, fontSize: "0.95rem", color: "#0f172a", fontWeight: 700, lineHeight: 1.35 }}>
+                          {latestLocationPoint.address || "Address not available"}
+                        </Typography>
+                        <Typography sx={{ mt: 0.6, fontSize: "0.78rem", color: "#64748b", wordBreak: "break-word" }}>
+                          {latestLocationPoint.lat.toFixed(6)}, {latestLocationPoint.lng.toFixed(6)}
+                          {Number.isFinite(Number(latestLocation?.accuracy)) ? ` · Accuracy ${Math.round(Number(latestLocation.accuracy))} m` : ""}
+                        </Typography>
+                      </>
+                    ) : (
+                      <Typography sx={{ mt: 0.7, fontSize: "0.9rem", color: "#64748b", fontWeight: 600 }}>
+                        No current GPS location found yet
+                      </Typography>
+                    )}
+                  </Box>
+                </Box>
+                <Box sx={{ textAlign: { xs: "left", sm: "right" }, minWidth: 150 }}>
+                  <Typography sx={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 700 }}>
+                    Updates every 5 min
+                  </Typography>
+                  <Typography sx={{ mt: 0.4, fontSize: "0.9rem", color: PRIMARY, fontWeight: 800 }}>
+                    {formatLastSeen(latestLocationPoint?.recordedAt)}
+                  </Typography>
+                </Box>
               </Box>
             </Box>
 
