@@ -129,9 +129,9 @@
   };
 
   // ── StatusChip ────────────────────────────────────────────────────────────────
-  const StatusChip = ({ status }) => {
+  const StatusChip = ({ status, reason }) => {
     const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.offline;
-    return (
+    const chip = (
       <Chip
         size="small"
         label={cfg.label}
@@ -151,6 +151,7 @@
         }}
       />
     );
+    return reason ? <Tooltip title={reason}>{chip}</Tooltip> : chip;
   };
 
   // ── Mobile Member Card ────────────────────────────────────────────────────────
@@ -176,7 +177,7 @@
             <Typography fontSize="0.7rem" color="#94a3b8" fontWeight={500}>{member.role}</Typography>
           </Box>
         </Stack>
-        <StatusChip status={member.status} />
+        <StatusChip status={member.status} reason={member.trackingReason} />
       </Stack>
 
       <Divider sx={{ borderColor: "#f1f5f9", mb: 1.5 }} />
@@ -406,7 +407,7 @@ try {
             isCharging: resolvedIsCharging,
             lastHeartbeatAt: trackingStatus?.lastHeartbeatAt || null,
             trackingState: trackingStatus?.derivedState || "ok",
-            trackingReason: trackingStatus?.lastLocationOffReason || "",
+            trackingReason: trackingStatus?.derivedReason || trackingStatus?.lastLocationOffReason || "",
           };
         });
 
@@ -687,7 +688,7 @@ try {
                       [1, 2, 3, 4, 5].map((i) => <TableRowSkeleton key={i} />)
                     ) : teamMembers.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={6} align="center" sx={{ py: 6, color: "#94a3b8" }}>
+                        <TableCell colSpan={7} align="center" sx={{ py: 6, color: "#94a3b8" }}>
                           No team members found
                         </TableCell>
                       </TableRow>
@@ -723,16 +724,9 @@ try {
                               </Box>
                             </Stack>
                           </TableCell>
-<TableCell align="center" sx={{ py: 2.25 }}>
-  <BatteryChip
-    percentage={member.batteryPercentage}
-    isCharging={member.isCharging}
-  />
-</TableCell>
-
                           {/* Status */}
                           <TableCell sx={{ py: 2.25 }}>
-                            <StatusChip status={member.status} />
+                            <StatusChip status={member.status} reason={member.trackingReason} />
                           </TableCell>
 
                           {/* Punch-in Location */}
@@ -775,6 +769,14 @@ try {
                                 —
                               </Typography>
                             )}
+                          </TableCell>
+
+                          {/* Battery */}
+                          <TableCell align="center" sx={{ py: 2.25 }}>
+                            <BatteryChip
+                              percentage={member.batteryPercentage}
+                              isCharging={member.isCharging}
+                            />
                           </TableCell>
 
                           {/* Visits Today */}

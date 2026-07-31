@@ -12,14 +12,16 @@ import {
   Store, PhotoCamera,
   CalendarToday, GpsFixed, ArrowBack,
   ArrowDownward, DirectionsCar, Schedule,
+  Wifi, SwapVert,
 } from "@mui/icons-material";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { stopTracking, isCurrentlyTracking } from "../utils/Locationtracker.js";
+import { useSocket } from "../utils/Usesocket.js";
 import LiveTrackingMap from "../utils/Livetrackmap.jsx";
 
 const BASE_URL = "https://solar-backend-2-r6k9.onrender.com/api/v1";
 const BACKEND_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
+const GKEY = "AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0";
 const PHOTO_BACKEND_ORIGINS = [
   BACKEND_ORIGIN,
 ].filter((origin, index, list) => origin && list.indexOf(origin) === index);
@@ -30,7 +32,50 @@ const KNOWN_BACKEND_HOSTS = new Set([
 const PRIMARY = "#4569ea";
 const SUCCESS = "#22c55e";
 const WARNING = "#f59e0b";
-const ERROR   = "#ef4444";
+const ERROR = "#ef4444";
+
+const TRACKING_STATUS_CONFIG = {
+  active: {
+    label: "On Duty",
+    bg: alpha("#10b981", 0.1),
+    color: "#059669",
+    border: alpha("#10b981", 0.25),
+    dotColor: "#10b981",
+    tooltip: "Punched in and live tracking is active",
+  },
+  completed: {
+    label: "Completed",
+    bg: alpha("#3b82f6", 0.1),
+    color: "#2563eb",
+    border: alpha("#3b82f6", 0.25),
+    dotColor: "#3b82f6",
+    tooltip: "Duty completed for the selected day",
+  },
+  offline: {
+    label: "Not Punched In",
+    bg: "#f1f5f9",
+    color: "#64748b",
+    border: "#e2e8f0",
+    dotColor: "#94a3b8",
+    tooltip: "User has not punched in for the selected day",
+  },
+  location_off: {
+    label: "Location Off",
+    bg: alpha("#ef4444", 0.1),
+    color: "#dc2626",
+    border: alpha("#ef4444", 0.25),
+    dotColor: "#ef4444",
+    tooltip: "Phone location is off or permission is blocked",
+  },
+  no_signal: {
+    label: "No Signal",
+    bg: alpha("#f59e0b", 0.12),
+    color: "#d97706",
+    border: alpha("#f59e0b", 0.25),
+    dotColor: "#f59e0b",
+    tooltip: "Punched in, but live location updates are not reaching the server",
+  },
+};
 
 const getBatteryChipStyle = (percentage) => {
   if (percentage === null || percentage === undefined) {
@@ -47,11 +92,11 @@ const getBatteryChipStyle = (percentage) => {
 
 const apiFetch = async (path, params = {}, options = {}) => {
   const token = localStorage.getItem("token") || localStorage.getItem("authToken") || localStorage.getItem("accessToken");
-  const url   = new URL(`${BASE_URL}${path}`);
+  const url = new URL(`${BASE_URL}${path}`);
   if (options.method !== "POST")
     Object.entries(params).forEach(([k, v]) => v != null && v !== "" && url.searchParams.set(k, v));
   const res = await fetch(url.toString(), {
-    method:  options.method || "GET",
+    method: options.method || "GET",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     ...(options.method === "POST" ? { body: JSON.stringify(params) } : {}),
   });
@@ -71,6 +116,33 @@ const apiFetch = async (path, params = {}, options = {}) => {
 };
 
 const fmt = (d) => d ? new Date(d).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+
+const looksLikeCoordinates = (value) =>
+  typeof value === "string" &&
+  /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(value.trim());
+
+const getReadableAddress = (location) => {
+  const address = location?.address || location?.shortAddress;
+  if (typeof address === "string" && address.trim() && !looksLikeCoordinates(address)) {
+    return address.trim();
+  }
+  return "";
+};
+
+const reverseGeocodeCache = new Map();
+
+const reverseGeocodeLatLng = async (lat, lng) => {
+  const key = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+  if (reverseGeocodeCache.has(key)) return reverseGeocodeCache.get(key);
+
+  const res = await fetch(
+    `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GKEY}`
+  );
+  const data = await res.json();
+  const address = data?.status === "OK" ? data?.results?.[0]?.formatted_address || "" : "";
+  reverseGeocodeCache.set(key, address);
+  return address;
+};
 
 const formatLastSeen = (date) => {
   const ms = new Date(date || 0).getTime();
@@ -93,6 +165,100 @@ const formatDurationFrom = (from) => {
   const hours = Math.floor(mins / 60);
   const rem = mins % 60;
   return rem ? `${hours}h ${rem}m` : `${hours}h`;
+};
+
+const formatDurationBetween = (from, to) => {
+  const startMs = new Date(from || 0).getTime();
+  const endMs = new Date(to || 0).getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return "";
+
+  const mins = Math.max(1, Math.floor((endMs - startMs) / 60000));
+  if (mins < 60) return `${mins} min`;
+
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem ? `${hours}h ${rem}m` : `${hours}h`;
+};
+
+const TRACKING_EVENT_MERGE_GAP_MS = 2 * 60 * 1000;
+const SHORT_LOCATION_OFF_NOISE_MS = 5 * 60 * 1000;
+
+const mergeTrackingIssueEvents = (events = []) => {
+  const sorted = events
+    .filter((event) => event?.startedAt && event?.endedAt)
+    .map((event) => ({
+      ...event,
+      _startMs: new Date(event.startedAt).getTime(),
+      _endMs: new Date(event.endedAt).getTime(),
+    }))
+    .filter((event) =>
+      Number.isFinite(event._startMs) &&
+      Number.isFinite(event._endMs) &&
+      event._endMs >= event._startMs
+    )
+    .sort((a, b) => a._startMs - b._startMs);
+
+  const merged = [];
+  sorted.forEach((event) => {
+    const previous = merged[merged.length - 1];
+    const canMerge =
+      previous &&
+      previous.type === event.type &&
+      event._startMs - previous._endMs <= TRACKING_EVENT_MERGE_GAP_MS;
+
+    if (!canMerge) {
+      merged.push({ ...event });
+      return;
+    }
+
+    if (event._endMs > previous._endMs) {
+      previous.endedAt = event.endedAt;
+      previous._endMs = event._endMs;
+    }
+
+    const reasons = [previous.reason, event.reason].filter(Boolean);
+    previous.reason = [...new Set(reasons)].join(" / ");
+  });
+
+  return merged
+    .sort((a, b) => b._startMs - a._startMs)
+    .map(({ _startMs, _endMs, ...event }) => event);
+};
+
+const removeShortLocationOffNoise = (events = []) =>
+  events.filter((event) => {
+    if (event?.type !== "location_off") return true;
+    const startMs = new Date(event.startedAt || 0).getTime();
+    const endMs = new Date(event.endedAt || 0).getTime();
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+    return endMs - startMs >= SHORT_LOCATION_OFF_NOISE_MS;
+  });
+
+const limitTrackingIssueEventsToDutyWindow = (events = [], punchInTime, punchOutTime) => {
+  const dutyStartMs = new Date(punchInTime || 0).getTime();
+  if (!Number.isFinite(dutyStartMs) || dutyStartMs <= 0) return [];
+
+  const dutyEndMs = punchOutTime ? new Date(punchOutTime).getTime() : Date.now();
+  const safeDutyEndMs =
+    Number.isFinite(dutyEndMs) && dutyEndMs > dutyStartMs ? dutyEndMs : Date.now();
+
+  return events
+    .map((event) => {
+      const startMs = new Date(event.startedAt || 0).getTime();
+      const endMs = new Date(event.endedAt || 0).getTime();
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+
+      const clippedStartMs = Math.max(startMs, dutyStartMs);
+      const clippedEndMs = Math.min(endMs, safeDutyEndMs);
+      if (clippedEndMs <= clippedStartMs) return null;
+
+      return {
+        ...event,
+        startedAt: new Date(clippedStartMs).toISOString(),
+        endedAt: new Date(clippedEndMs).toISOString(),
+      };
+    })
+    .filter(Boolean);
 };
 
 const getStopDwellMinutes = (stop) => Number(
@@ -214,7 +380,7 @@ const getPhotoUrlCandidates = (rawUrl) => {
 
 const getDateRange = (r) => {
   const now = new Date();
-  
+
   // ✅ Build local midnight using local date parts (avoids UTC shift)
   const localMidnight = new Date(
     now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0
@@ -225,12 +391,12 @@ const getDateRange = (r) => {
 
   if (r === "today") return {
     startDate: localMidnight.toISOString(),
-    endDate:   localEndOfDay.toISOString(),   // ✅ end at 23:59 not "now"
+    endDate: localEndOfDay.toISOString(),   // ✅ end at 23:59 not "now"
   };
 
   if (r === "yesterday") {
     const yStart = new Date(localMidnight); yStart.setDate(yStart.getDate() - 1);
-    const yEnd   = new Date(yStart); yEnd.setHours(23, 59, 59, 999);
+    const yEnd = new Date(yStart); yEnd.setHours(23, 59, 59, 999);
     return { startDate: yStart.toISOString(), endDate: yEnd.toISOString() };
   }
 
@@ -248,7 +414,7 @@ const getDateRange = (r) => {
   if (r && r.match(/^\d{4}-\d{2}-\d{2}$/)) {
     const [yyyy, mm, dd] = r.split("-").map(Number);
     const start = new Date(yyyy, mm - 1, dd, 0, 0, 0, 0);
-    const end   = new Date(yyyy, mm - 1, dd, 23, 59, 59, 999);
+    const end = new Date(yyyy, mm - 1, dd, 23, 59, 59, 999);
     return { startDate: start.toISOString(), endDate: end.toISOString() };
   }
 
@@ -278,12 +444,12 @@ const getRecentDays = () => {
     d.setDate(d.getDate() - i);
     // ✅ Use local date parts instead of toISOString() which gives UTC date
     const yyyy = d.getFullYear();
-    const mm   = String(d.getMonth() + 1).padStart(2, "0");
-    const dd   = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
     const value = i === 0 ? "today" : `${yyyy}-${mm}-${dd}`; // "today" for today, "2025-04-08" for others
     const label = i === 0 ? "Today"
       : i === 1 ? "Yesterday"
-      : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+        : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
     days.push({ value, label });
   }
   return days;
@@ -315,9 +481,9 @@ const isVisitInDateRange = (visit, dateRange) => {
 // ─── Route Connector ──────────────────────────────────────────────────────────
 // Shows the travel segment between two visits: distance + travel time
 const RouteConnector = ({ visit }) => {
-  const distKm      = visit?.distanceFromPreviousKm ?? visit?.distance ?? 0;
-  const travelInfo  = visit?.travelInfo;
-  const travelMins  = travelInfo?.durationMinutes ?? visit?.travelTimeMinutes ?? 0;
+  const distKm = visit?.distanceFromPreviousKm ?? visit?.distance ?? 0;
+  const travelInfo = visit?.travelInfo;
+  const travelMins = travelInfo?.durationMinutes ?? visit?.travelTimeMinutes ?? 0;
   const isEstimated = travelInfo?.isEstimated ?? true;
 
   // Only render if there was a previous visit (i.e., this is not the first stop)
@@ -371,9 +537,9 @@ const RouteConnector = ({ visit }) => {
             bgcolor: PRIMARY,
             animation: "travelDot 2s ease-in-out infinite",
             "@keyframes travelDot": {
-              "0%":   { top: "0%",   opacity: 1 },
-              "80%":  { top: "85%",  opacity: 1 },
-              "100%": { top: "85%",  opacity: 0 },
+              "0%": { top: "0%", opacity: 1 },
+              "80%": { top: "85%", opacity: 1 },
+              "100%": { top: "85%", opacity: 0 },
             },
           }} />
         </Box>
@@ -519,8 +685,8 @@ const VisitCard = ({ visit: v, index, isLast, fixedBatteryInfo, fixedBatteryChip
   const displayTime = v.checkInTime
     ? fmt(v.checkInTime)
     : v.createdAt
-    ? fmt(v.createdAt)
-    : v.visitTime || null;
+      ? fmt(v.createdAt)
+      : v.visitTime || null;
 
   const displayDate = v.visitDate
     ? new Date(v.visitDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
@@ -706,7 +872,7 @@ const FilterDrawer = ({ open, onClose, filters, onApply }) => {
   }, [filters, open]);
 
   return (
-    <SwipeableDrawer anchor="bottom" open={open} onClose={onClose} onOpen={() => {}}
+    <SwipeableDrawer anchor="bottom" open={open} onClose={onClose} onOpen={() => { }}
       PaperProps={{ sx: { borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "80vh" } }}>
       <Box sx={{ p: 3 }}>
         <Box sx={{ width: 36, height: 4, bgcolor: "#e2e8f0", borderRadius: 2, mx: "auto", mb: 2.5 }} />
@@ -714,53 +880,53 @@ const FilterDrawer = ({ open, onClose, filters, onApply }) => {
           <Typography variant="h6" fontWeight={700} sx={{ color: PRIMARY }}>Filter Visits</Typography>
           <IconButton onClick={onClose} size="small"><Close /></IconButton>
         </Box>
-        
+
 
         {/* Date Range */}
-<Typography sx={{ fontWeight: 600, fontSize: "0.82rem", color: "#0f172a", mb: 1 }}>Date Range</Typography>
+        <Typography sx={{ fontWeight: 600, fontSize: "0.82rem", color: "#0f172a", mb: 1 }}>Date Range</Typography>
 
-{/* Recent day chips */}
-<Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.5 }}>
-  {getRecentDays().map(o => (
-    <Chip key={o.value} label={o.label}
-      onClick={() => setLocal(p => ({ ...p, dateRange: o.value }))}
-      sx={{
-        fontWeight: 600, fontSize: "0.78rem", cursor: "pointer",
-        bgcolor: local.dateRange === o.value ? PRIMARY : "#f1f5f9",
-        color:   local.dateRange === o.value ? "#fff"  : "#374151",
-      }} />
-  ))}
-  {/* This Week & This Month */}
-  {[{ value: "week", label: "This Week" }, { value: "month", label: "This Month" }].map(o => (
-    <Chip key={o.value} label={o.label}
-      onClick={() => setLocal(p => ({ ...p, dateRange: o.value }))}
-      sx={{
-        fontWeight: 600, fontSize: "0.78rem", cursor: "pointer",
-        bgcolor: local.dateRange === o.value ? PRIMARY : "#f1f5f9",
-        color:   local.dateRange === o.value ? "#fff"  : "#374151",
-      }} />
-  ))}
-</Box>
+        {/* Recent day chips */}
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.5 }}>
+          {getRecentDays().map(o => (
+            <Chip key={o.value} label={o.label}
+              onClick={() => setLocal(p => ({ ...p, dateRange: o.value }))}
+              sx={{
+                fontWeight: 600, fontSize: "0.78rem", cursor: "pointer",
+                bgcolor: local.dateRange === o.value ? PRIMARY : "#f1f5f9",
+                color: local.dateRange === o.value ? "#fff" : "#374151",
+              }} />
+          ))}
+          {/* This Week & This Month */}
+          {[{ value: "week", label: "This Week" }, { value: "month", label: "This Month" }].map(o => (
+            <Chip key={o.value} label={o.label}
+              onClick={() => setLocal(p => ({ ...p, dateRange: o.value }))}
+              sx={{
+                fontWeight: 600, fontSize: "0.78rem", cursor: "pointer",
+                bgcolor: local.dateRange === o.value ? PRIMARY : "#f1f5f9",
+                color: local.dateRange === o.value ? "#fff" : "#374151",
+              }} />
+          ))}
+        </Box>
 
-{/* Custom date picker */}
-<Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2.5 }}>
-  <CalendarToday sx={{ fontSize: 15, color: PRIMARY }} />
-  <Typography sx={{ fontSize: "0.78rem", color: "#374151", fontWeight: 500 }}>Pick a date:</Typography>
-  <Box
-    component="input"
-    type="date"
-    max={new Date().toISOString().split("T")[0]}
-    value={local.dateRange?.match(/^\d{4}-\d{2}-\d{2}$/) ? local.dateRange : ""}
-    onChange={e => e.target.value && setLocal(p => ({ ...p, dateRange: e.target.value }))}
-    sx={{
-      border: `1px solid ${alpha(PRIMARY, 0.3)}`,
-      borderRadius: "8px", px: 1.25, py: 0.6,
-      fontSize: "0.78rem", color: "#374151",
-      outline: "none", cursor: "pointer",
-      "&:focus": { borderColor: PRIMARY },
-    }}
-  />
-</Box>
+        {/* Custom date picker */}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2.5 }}>
+          <CalendarToday sx={{ fontSize: 15, color: PRIMARY }} />
+          <Typography sx={{ fontSize: "0.78rem", color: "#374151", fontWeight: 500 }}>Pick a date:</Typography>
+          <Box
+            component="input"
+            type="date"
+            max={new Date().toISOString().split("T")[0]}
+            value={local.dateRange?.match(/^\d{4}-\d{2}-\d{2}$/) ? local.dateRange : ""}
+            onChange={e => e.target.value && setLocal(p => ({ ...p, dateRange: e.target.value }))}
+            sx={{
+              border: `1px solid ${alpha(PRIMARY, 0.3)}`,
+              borderRadius: "8px", px: 1.25, py: 0.6,
+              fontSize: "0.78rem", color: "#374151",
+              outline: "none", cursor: "pointer",
+              "&:focus": { borderColor: PRIMARY },
+            }}
+          />
+        </Box>
 
 
 
@@ -799,17 +965,17 @@ const FilterDrawer = ({ open, onClose, filters, onApply }) => {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function MemberVisitHistory({ userId: propUserId }) {
-  const theme    = useTheme();
+  const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const { userId: paramUserId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { user: authUser } = useAuth();
 
-  const userId      = paramUserId || propUserId || null;
+  const userId = paramUserId || propUserId || null;
   const isAdminView = !!paramUserId;
 
-const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
+  const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     || (() => {
       try {
         const u = JSON.parse(localStorage.getItem("user") || localStorage.getItem("userData") || "null");
@@ -817,34 +983,36 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
       } catch { return null; }
     })();
 
-  const [visits,           setVisits]           = useState([]);
-  const [loading,          setLoading]          = useState(true);
-  const [error,            setError]            = useState(null);
-  const [page,             setPage]             = useState(1);
-  const [hasMore,          setHasMore]          = useState(false);
-  const [loadingMore,      setLoadingMore]      = useState(false);
-  const [isPunchedIn,      setIsPunchedIn]      = useState(false);
-  const [hasPunchedOut,    setHasPunchedOut]    = useState(false);
-  const [punchInLocation,  setPunchInLocation]  = useState(null);
+  const [visits, setVisits] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [isPunchedIn, setIsPunchedIn] = useState(false);
+  const [hasPunchedOut, setHasPunchedOut] = useState(false);
+  const [punchInLocation, setPunchInLocation] = useState(null);
   const [punchOutLocation, setPunchOutLocation] = useState(null);
-  const [filters,          setFilters]          = useState({ dateRange: "today", statuses: [] });
-  const [filterOpen,       setFilterOpen]       = useState(false);
-  const [fullscreen,       setFullscreen]       = useState(false);
-  const [lastUpdated,      setLastUpdated]      = useState(null);
-  const [locateTrigger,    setLocateTrigger]    = useState(0);
-  const [locating,         setLocating]         = useState(false);
-  const [gpsDistance,      setGpsDistance]      = useState(null);
-  const [roadDistance,     setRoadDistance]     = useState(null);
-  const [mapDistance,      setMapDistance]      = useState(null);
-  const [detectedStops,    setDetectedStops]    = useState([]);
-  const [autoVisitToast,   setAutoVisitToast]   = useState(null);
-  const [dwellInfo,        setDwellInfo]        = useState(null);
-  const [liveBatteryInfo,  setLiveBatteryInfo]  = useState({ percentage: null, isCharging: false, recordedAt: null });
+  const [filters, setFilters] = useState({ dateRange: "today", statuses: [] });
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [locateTrigger, setLocateTrigger] = useState(0);
+  const [locating, setLocating] = useState(false);
+  const [gpsDistance, setGpsDistance] = useState(null);
+  const [roadDistance, setRoadDistance] = useState(null);
+  const [mapDistance, setMapDistance] = useState(null);
+  const [detectedStops, setDetectedStops] = useState([]);
+  const [autoVisitToast, setAutoVisitToast] = useState(null);
+  const [dwellInfo, setDwellInfo] = useState(null);
+  const [liveBatteryInfo, setLiveBatteryInfo] = useState({ percentage: null, isCharging: false, recordedAt: null });
   const [punchBatteryInfo, setPunchBatteryInfo] = useState({ percentage: null, isCharging: false, recordedAt: null });
   const [punchOutBatteryInfo, setPunchOutBatteryInfo] = useState({ percentage: null, isCharging: false, recordedAt: null });
   const [trackingStatus, setTrackingStatus] = useState(null);
+  const [trackingIssueEvents, setTrackingIssueEvents] = useState([]);
   const [latestLocation, setLatestLocation] = useState(null);
   const [latestLocationLoading, setLatestLocationLoading] = useState(false);
+  const [latestAddressResolving, setLatestAddressResolving] = useState(false);
   const [previewImage, setPreviewImage] = useState(null);
   const [resolvedPhotoUrls, setResolvedPhotoUrls] = useState({});
 
@@ -861,6 +1029,76 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     setTimeout(() => setLocating(false), 1800);
   };
 
+  const handleMapCurrentLocationChange = useCallback((point) => {
+    if (!point || !Number.isFinite(Number(point.lat)) || !Number.isFinite(Number(point.lng))) return;
+    setLatestLocation((prev) => {
+      const lat = Number(point.lat);
+      const lng = Number(point.lng);
+      const samePlace =
+        Number.isFinite(Number(prev?.lat)) &&
+        Number.isFinite(Number(prev?.lng)) &&
+        Math.abs(Number(prev.lat) - lat) < 0.00001 &&
+        Math.abs(Number(prev.lng) - lng) < 0.00001;
+
+      return {
+        ...prev,
+        lat,
+        lng,
+        accuracy: point.accuracy,
+        speed: point.speed,
+        recordedAt: point.recordedAt || new Date().toISOString(),
+        address: point.address || point.shortAddress || (samePlace ? prev?.address || prev?.shortAddress : null),
+        shortAddress: point.shortAddress || (samePlace ? prev?.shortAddress : null),
+      };
+    });
+  }, []);
+
+  const handleMapDistanceChange = useCallback((distance) => {
+    setMapDistance(distance);
+  }, []);
+
+  useEffect(() => {
+    if (
+      !latestLocation ||
+      !Number.isFinite(Number(latestLocation.lat)) ||
+      !Number.isFinite(Number(latestLocation.lng)) ||
+      getReadableAddress(latestLocation)
+    ) {
+      return undefined;
+    }
+
+    const lat = Number(latestLocation.lat);
+    const lng = Number(latestLocation.lng);
+    let cancelled = false;
+
+    setLatestAddressResolving(true);
+    reverseGeocodeLatLng(lat, lng)
+      .then((address) => {
+        if (cancelled || !address) return;
+        setLatestLocation((prev) => {
+          const samePoint =
+            Number.isFinite(Number(prev?.lat)) &&
+            Number.isFinite(Number(prev?.lng)) &&
+            Math.abs(Number(prev.lat) - lat) < 0.00001 &&
+            Math.abs(Number(prev.lng) - lng) < 0.00001;
+
+          return samePoint
+            ? { ...prev, address, shortAddress: prev?.shortAddress || address.split(",")[0]?.trim() || address }
+            : prev;
+        });
+      })
+      .catch((error) => {
+        console.warn("Latest location reverse geocode failed:", error.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLatestAddressResolving(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [latestLocation]);
+
   useEffect(() => {
     const onCreated = (e) => {
       const { locationName, address, dwellMins } = e.detail;
@@ -876,12 +1114,10 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
   useEffect(() => {
     if (!isPunchedIn || hasPunchedOut) { setDwellInfo(null); return; }
     const interval = setInterval(() => window.dispatchEvent(new CustomEvent("requestDwellInfo")), 60_000);
-    const onDwell  = (e) => setDwellInfo(e.detail);
+    const onDwell = (e) => setDwellInfo(e.detail);
     window.addEventListener("dwellInfoResponse", onDwell);
     return () => { clearInterval(interval); window.removeEventListener("dwellInfoResponse", onDwell); };
   }, [isPunchedIn, hasPunchedOut]);
-
-  useEffect(() => { return () => { if (isCurrentlyTracking()) stopTracking(); }; }, []);
 
   useEffect(() => {
     setLiveBatteryInfo({ percentage: null, isCharging: false, recordedAt: null });
@@ -897,21 +1133,21 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     if (!targetUserId) return;
     try {
       const date = selectedAttendanceDate();
-      const res   = await apiFetch("/attendance", {
+      const res = await apiFetch("/attendance", {
         startDate: date, endDate: date, limit: 10,
         userId: targetUserId,
       });
       const list = res?.data?.attendances || res?.result?.attendances || res?.data || [];
-      const att  = Array.isArray(list)
+      const att = Array.isArray(list)
         ? [...list].sort((a, b) => {
-            const aPunchOut = a?.punchOut?.time ? 1 : 0;
-            const bPunchOut = b?.punchOut?.time ? 1 : 0;
-            if (aPunchOut !== bPunchOut) return bPunchOut - aPunchOut;
+          const aPunchOut = a?.punchOut?.time ? 1 : 0;
+          const bPunchOut = b?.punchOut?.time ? 1 : 0;
+          if (aPunchOut !== bPunchOut) return bPunchOut - aPunchOut;
 
-            const aTime = new Date(a?.punchOut?.time || a?.punchIn?.time || a?.date || 0).getTime();
-            const bTime = new Date(b?.punchOut?.time || b?.punchIn?.time || b?.date || 0).getTime();
-            return bTime - aTime;
-          })[0]
+          const aTime = new Date(a?.punchOut?.time || a?.punchIn?.time || a?.date || 0).getTime();
+          const bTime = new Date(b?.punchOut?.time || b?.punchIn?.time || b?.date || 0).getTime();
+          return bTime - aTime;
+        })[0]
         : list;
 
       if (att?.punchIn?.time) {
@@ -927,11 +1163,11 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
         setIsPunchedIn(true);
         setHasPunchedOut(out);
         setPunchInLocation({
-          lat:     att.punchIn?.location?.lat  || att.punchIn?.location?.latitude  || null,
-          lng:     att.punchIn?.location?.lng  || att.punchIn?.location?.longitude || null,
+          lat: att.punchIn?.location?.lat || att.punchIn?.location?.latitude || null,
+          lng: att.punchIn?.location?.lng || att.punchIn?.location?.longitude || null,
           address: att.punchIn?.address || null,
-          time:    att.punchIn?.time    || null,
-          photos:  att.punchIn?.photos  || [],
+          time: att.punchIn?.time || null,
+          photos: att.punchIn?.photos || [],
         });
         const normalizedPercentage =
           batterySnapshot?.percentage !== undefined && batterySnapshot?.percentage !== null
@@ -950,11 +1186,11 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
         });
         if (out && att.punchOut?.time) {
           setPunchOutLocation({
-            lat:     att.punchOut?.location?.lat  || att.punchOut?.location?.latitude  || null,
-            lng:     att.punchOut?.location?.lng  || att.punchOut?.location?.longitude || null,
+            lat: att.punchOut?.location?.lat || att.punchOut?.location?.latitude || null,
+            lng: att.punchOut?.location?.lng || att.punchOut?.location?.longitude || null,
             address: att.punchOut?.address || null,
-            time:    att.punchOut?.time    || null,
-            photos:  att.punchOut?.photos  || [],
+            time: att.punchOut?.time || null,
+            photos: att.punchOut?.photos || [],
           });
           const normalizedPunchOutPercentage =
             punchOutBatterySnapshot?.percentage !== undefined && punchOutBatterySnapshot?.percentage !== null
@@ -993,10 +1229,10 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
       });
 
       const fetchedVisits =
-        res?.data?.visits    ||
-        res?.result?.visits  ||
-        res?.visits          ||
-        (Array.isArray(res?.data)   ? res.data   : null) ||
+        res?.data?.visits ||
+        res?.result?.visits ||
+        res?.visits ||
+        (Array.isArray(res?.data) ? res.data : null) ||
         (Array.isArray(res?.result) ? res.result : null) ||
         [];
 
@@ -1015,7 +1251,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
         ...getDateRange(filters.dateRange),
         ...(isAdminView ? { userId: targetUserId } : {}),
       });
-    } catch {}
+    } catch { }
   }, [filters, targetUserId, isAdminView]);
 
   const fetchGpsDistance = useCallback(async () => {
@@ -1027,7 +1263,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     try {
       const selectedDate = getSelectedDayKey(filters.dateRange);
       const res = await apiFetch("/location/distance", { date: selectedDate, salesmanId: targetUserId });
-      const data  = res?.data || res?.result || res;
+      const data = res?.data || res?.result || res;
       setGpsDistance({ totalKm: data?.totalKm ?? 0, totalPoints: data?.totalPoints ?? 0 });
     } catch (e) { console.warn("GPS distance fetch failed:", e.message); }
   }, [filters.dateRange, targetUserId]);
@@ -1130,7 +1366,7 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
           recordedAt: data.createdAt || data.recordedAt || null,
         });
       }
-    } catch {}
+    } catch { }
   }, [targetUserId]);
 
   const fetchTrackingStatus = useCallback(async () => {
@@ -1147,6 +1383,21 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
       setTrackingStatus(null);
     }
   }, [targetUserId]);
+
+  const fetchTrackingIssueEvents = useCallback(async () => {
+    if (!targetUserId) return;
+    try {
+      const res = await apiFetch("/tracking-status/events", {
+        userId: targetUserId,
+        date: selectedAttendanceDate(),
+      });
+      const list = res?.data || res?.result || [];
+      setTrackingIssueEvents(Array.isArray(list) ? list : []);
+    } catch (error) {
+      console.warn("Tracking issue events fetch failed:", error.message);
+      setTrackingIssueEvents([]);
+    }
+  }, [targetUserId, selectedAttendanceDate]);
 
   const fetchLatestLocation = useCallback(async () => {
     if (!targetUserId) return;
@@ -1215,7 +1466,9 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     fetchDetectedStops();
     fetchLatestBattery();
     fetchLatestLocation();
-  }, [filters, userId, authUserId, targetUserId, fetchVisits, fetchStats, fetchPunchInStatus, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchLatestBattery, fetchLatestLocation]);
+    fetchTrackingStatus();
+    fetchTrackingIssueEvents();
+  }, [filters, userId, authUserId, targetUserId, fetchVisits, fetchStats, fetchPunchInStatus, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchLatestBattery, fetchLatestLocation, fetchTrackingStatus, fetchTrackingIssueEvents]);
 
   const handleRefresh = () => {
     setPage(1);
@@ -1227,6 +1480,8 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
     fetchDetectedStops();
     fetchLatestBattery();
     fetchLatestLocation();
+    fetchTrackingStatus();
+    fetchTrackingIssueEvents();
   };
 
   useEffect(() => {
@@ -1244,9 +1499,11 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
       fetchDetectedStops();
       fetchPunchInStatus();
       fetchLatestBattery();
+      fetchTrackingStatus();
+      fetchTrackingIssueEvents();
     }, 12_000);
     return () => clearInterval(interval);
-  }, [targetUserId, hasPunchedOut, fetchVisits, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchPunchInStatus, fetchLatestBattery]);
+  }, [targetUserId, hasPunchedOut, fetchVisits, fetchGpsDistance, fetchRoadDistance, fetchDetectedStops, fetchPunchInStatus, fetchLatestBattery, fetchTrackingStatus, fetchTrackingIssueEvents]);
 
   useEffect(() => {
     if (!targetUserId) return;
@@ -1257,641 +1514,1008 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
   }, [targetUserId, fetchLatestLocation]);
 
   // ── Derived stats ──────────────────────────────────────────────────────────
-  const visibleVisits   = visits.filter(
+  const visibleVisits = visits.filter(
     (visit) =>
       !isSystemStartLocationVisit(visit) &&
       isVisitInDateRange(visit, filters.dateRange),
   );
-  const totalDist       = visibleVisits.reduce((s, v) => s + (v.distanceFromPreviousKm ?? v.distance ?? 0), 0);
-  const roadDistanceKm  = Number(roadDistance?.totalKm || 0);
+  const hasSelectedDayPunchIn = Boolean(isPunchedIn);
+  const mapVisibleVisits = hasSelectedDayPunchIn ? visibleVisits : [];
+  const totalDist = mapVisibleVisits.reduce((s, v) => s + (v.distanceFromPreviousKm ?? v.distance ?? 0), 0);
+  const roadDistanceKm = hasSelectedDayPunchIn ? Number(roadDistance?.totalKm || 0) : 0;
   const isMapboxDistance = roadDistance?.source === "mapbox";
-  const mapDistanceKm   = Number(mapDistance?.totalKm || 0);
-  const mapRouteKm      = Number(mapDistance?.visualRouteKm || mapDistanceKm || 0);
+  const isGpsFallbackDistance = roadDistance?.source === "gps-fallback" || roadDistance?.fallback;
+  const mapDistanceKm = hasSelectedDayPunchIn ? Number(mapDistance?.totalKm || 0) : 0;
+  const mapRouteKm = Number(mapDistance?.visualRouteKm || mapDistanceKm || 0);
   const useMapRouteDistance = !isMapboxDistance && mapRouteKm > 0;
-  const gpsDistanceKm   = Number(gpsDistance?.totalKm || 0);
+  const gpsDistanceKm = hasSelectedDayPunchIn ? Number(gpsDistance?.totalKm || 0) : 0;
+  const shouldShowMovementDistance =
+    roadDistanceKm > 0 ||
+    totalDist > 0 ||
+    mapVisibleVisits.length > 0 ||
+    hasPunchedOut;
   const displayDistanceKm = isMapboxDistance && roadDistanceKm > 0
     ? roadDistanceKm
-    : useMapRouteDistance
-    ? mapRouteKm
     : roadDistanceKm > 0
-    ? roadDistanceKm
-    : gpsDistanceKm > 0
-    ? gpsDistanceKm
-    : totalDist > 0
-    ? totalDist
-    : mapDistanceKm;
-  const avgTime         = visibleVisits.length
-    ? Math.round(visibleVisits.reduce((s, v) => s + (v.timeSpentMinutes || 0), 0) / visibleVisits.length)
-      : 0;
-  const completedCount  = visibleVisits.filter(v => v.status === "Completed").length;
-  const inProgressCount = visibleVisits.filter(v => v.status === "InProgress").length;
-  const cancelledCount  = visibleVisits.filter(v => v.status === "Cancelled").length;
-  const updatedLabel    = lastUpdated
+      ? roadDistanceKm
+      : gpsDistanceKm > 0
+        ? gpsDistanceKm
+        : totalDist > 0
+          ? totalDist
+          : shouldShowMovementDistance && useMapRouteDistance
+            ? mapRouteKm
+            : 0;
+  const avgTime = mapVisibleVisits.length
+    ? Math.round(mapVisibleVisits.reduce((s, v) => s + (v.timeSpentMinutes || 0), 0) / mapVisibleVisits.length)
+    : 0;
+  const completedCount = mapVisibleVisits.filter(v => v.status === "Completed").length;
+  const inProgressCount = mapVisibleVisits.filter(v => v.status === "InProgress").length;
+  const cancelledCount = visibleVisits.filter(v => v.status === "Cancelled").length;
+  const updatedLabel = lastUpdated
     ? (() => { const m = Math.floor((Date.now() - lastUpdated) / 60000); return m < 1 ? "just now" : `${m}m ago`; })()
     : null;
+  const sortedVisits = visibleVisits;
+  const sortedDetectedStops = [...(detectedStops || [])].sort(
+    (a, b) => new Date(a.checkInTime || 0) - new Date(b.checkInTime || 0)
+  );
+
+  const rawLatestPoint = latestLocation && Number.isFinite(Number(latestLocation.lat)) && Number.isFinite(Number(latestLocation.lng))
+    ? {
+      lat: Number(latestLocation.lat),
+      lng: Number(latestLocation.lng),
+      address: getReadableAddress(latestLocation),
+      locationName: "Current Location",
+      recordedAt: latestLocation.recordedAt || latestLocation.createdAt || null,
+    }
+    : null;
+
+  const latestLocationPoint = (() => {
+    let best = rawLatestPoint;
+    let bestTime = best?.recordedAt ? new Date(best.recordedAt).getTime() : 0;
+
+    // Compare with latest detected stop
+    const latestStop = sortedDetectedStops[sortedDetectedStops.length - 1];
+    const stopTime = latestStop?.checkOutTime || latestStop?.checkInTime
+      ? new Date(latestStop.checkOutTime || latestStop.checkInTime).getTime()
+      : 0;
+
+    if (latestStop && Number.isFinite(Number(latestStop.lat)) && Number.isFinite(Number(latestStop.lng)) && stopTime > bestTime) {
+      best = {
+        lat: Number(latestStop.lat),
+        lng: Number(latestStop.lng),
+        address: latestStop.address || getReadableAddress(latestStop),
+        locationName: latestStop.locationName || "Recent Stop",
+        recordedAt: latestStop.checkOutTime || latestStop.checkInTime,
+      };
+      bestTime = stopTime;
+    }
+
+    // Compare with latest visit check-in
+    const latestVisit = visibleVisits[visibleVisits.length - 1];
+    const visitTime = latestVisit?.checkInTime || latestVisit?.createdAt
+      ? new Date(latestVisit.checkInTime || latestVisit.createdAt).getTime()
+      : 0;
+    const vLat = latestVisit?.coordinates?.lat ?? latestVisit?.lat;
+    const vLng = latestVisit?.coordinates?.lng ?? latestVisit?.lng;
+
+    if (latestVisit && Number.isFinite(Number(vLat)) && Number.isFinite(Number(vLng)) && visitTime > bestTime) {
+      best = {
+        lat: Number(vLat),
+        lng: Number(vLng),
+        address: latestVisit.address || getReadableAddress(latestVisit),
+        locationName: latestVisit.locationName || "Recent Visit",
+        recordedAt: latestVisit.checkInTime || latestVisit.createdAt,
+      };
+    }
+
+    return best;
+  })();
+  const latestLocationAgeMinutes = latestLocationPoint?.recordedAt
+    ? Math.floor((Date.now() - new Date(latestLocationPoint.recordedAt).getTime()) / 60000)
+    : null;
+  const isLatestLocationFresh = latestLocationAgeMinutes !== null && latestLocationAgeMinutes <= 10;
+  const trackingState = trackingStatus?.derivedState;
+  const isHeartbeatAlive = trackingStatus?.heartbeatAgeMs != null && trackingStatus.heartbeatAgeMs < 10 * 60000;
+  const isServerActive = trackingState === "ok" || trackingState === "active" || isHeartbeatAlive;
+  const dutyStatusKey = !isPunchedIn
+    ? "offline"
+    : hasPunchedOut
+      ? "completed"
+      : trackingState === "location_off"
+        ? "location_off"
+        : isServerActive
+          ? "active"
+          : trackingState === "no_signal"
+            ? "no_signal"
+            : (isPunchedIn && !hasPunchedOut && latestLocationAgeMinutes !== null && latestLocationAgeMinutes > 10)
+              ? "no_signal"
+              : "active";
+  const dutyStatus = TRACKING_STATUS_CONFIG[dutyStatusKey] || TRACKING_STATUS_CONFIG.offline;
+  const dutyStatusReason = trackingStatus?.derivedReason || trackingStatus?.lastLocationOffReason || dutyStatus.tooltip;
 
   // ── Visits sorted oldest → newest for A→B→C display ──────────────────────
   // Keep newest visits first in the timeline.
-  const sortedVisits = visibleVisits;
-  const sortedDetectedStops = [...detectedStops].sort(
-    (a, b) => new Date(a.checkInTime || 0) - new Date(b.checkInTime || 0)
-  );
-  const mapStops = sortedDetectedStops.map((stop) => ({
+  const mapStops = hasSelectedDayPunchIn ? sortedDetectedStops.map((stop) => ({
     ...stop,
     locationName: stop.locationName || `Stopped ${stop.dwellMinutes || 15} min`,
     status: "Auto Stop",
-  }));
+  })) : [];
+  const mapTimelineItems = hasSelectedDayPunchIn ? [...mapVisibleVisits, ...mapStops] : [];
   const latestDetectedStop = sortedDetectedStops[sortedDetectedStops.length - 1] || null;
-  const latestLocationPoint = latestLocation && Number.isFinite(Number(latestLocation.lat)) && Number.isFinite(Number(latestLocation.lng))
-    ? {
-        lat: Number(latestLocation.lat),
-        lng: Number(latestLocation.lng),
-        address: latestLocation.address || latestLocation.shortAddress || null,
-        locationName: "Current Location",
-        recordedAt: latestLocation.recordedAt || latestLocation.createdAt || null,
-      }
-    : null;
-  const currentMapLocationPoint = isPunchedIn && !hasPunchedOut ? latestLocationPoint || latestDetectedStop : null;
+  const currentMapLocationPoint = hasSelectedDayPunchIn && !hasPunchedOut ? latestLocationPoint || latestDetectedStop : null;
   const currentBatteryInfo = liveBatteryInfo.percentage !== null ? liveBatteryInfo : punchBatteryInfo;
   const timelineBatteryInfo = punchBatteryInfo;
   const punchOutBatteryChip = getBatteryChipStyle(punchOutBatteryInfo.percentage);
   const currentBatteryChip = getBatteryChipStyle(currentBatteryInfo.percentage);
   const timelineBatteryChip = getBatteryChipStyle(timelineBatteryInfo.percentage);
   const batteryInfo = currentBatteryInfo;
+  const dutyWindowStartMs = new Date(punchInLocation?.time || 0).getTime();
+  const rawTrackingIssueSince =
+    dutyStatusKey === "no_signal" || dutyStatusKey === "location_off"
+      ? (dutyStatusKey === "location_off" ? trackingStatus?.locationOffAt : null) ||
+      trackingStatus?.lastHeartbeatAt ||
+      trackingStatus?.lastLocationAt ||
+      latestLocationPoint?.recordedAt ||
+      punchInLocation?.time
+      : null;
+  const rawTrackingIssueMs = new Date(rawTrackingIssueSince || 0).getTime();
+  const trackingIssueSince =
+    rawTrackingIssueSince &&
+      Number.isFinite(rawTrackingIssueMs) &&
+      Number.isFinite(dutyWindowStartMs) &&
+      dutyWindowStartMs > 0
+      ? new Date(Math.max(rawTrackingIssueMs, dutyWindowStartMs)).toISOString()
+      : rawTrackingIssueSince;
+  const trackingIssueLabel = dutyStatusKey === "location_off" ? "Location Off" : "No Signal";
+  const trackingIssueColor = dutyStatusKey === "location_off" ? ERROR : "#f59e0b";
+  const trackingIssueDescription =
+    dutyStatusKey === "location_off"
+      ? "Phone location/GPS is off or permission is blocked."
+      : "Live location updates are not reaching the server.";
+  const signalTimelineNotice = trackingIssueSince ? (
+    <Box sx={{ display: "flex", gap: 2, mt: 2 }}>
+      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+        <Box
+          sx={{
+            width: 40,
+            height: 40,
+            borderRadius: "50%",
+            bgcolor: trackingIssueColor,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            boxShadow: `0 0 0 4px ${alpha(trackingIssueColor, 0.18)}`,
+          }}
+        >
+          <AccessTime sx={{ fontSize: 18, color: "#fff" }} />
+        </Box>
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 0.4 }}>
+          <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>
+            {trackingIssueLabel} {formatDurationFrom(trackingIssueSince)}
+          </Typography>
+          <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8", whiteSpace: "nowrap" }}>
+            {fmt(trackingIssueSince)} - now
+          </Typography>
+        </Box>
+        <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
+          {trackingIssueDescription}
+        </Typography>
+        {dutyStatusReason && (
+          <Typography sx={{ fontSize: "0.7rem", color: trackingIssueColor, fontWeight: 700, mt: 0.5 }}>
+            {dutyStatusReason}
+          </Typography>
+        )}
+      </Box>
+    </Box>
+  ) : null;
+  const trackingIssueTimelineEvents = removeShortLocationOffNoise(
+    mergeTrackingIssueEvents(
+      limitTrackingIssueEventsToDutyWindow(
+        trackingIssueEvents,
+        punchInLocation?.time,
+        punchOutLocation?.time,
+      ),
+    ),
+  )
+    .map((event) => {
+      const isLocationOff = event.type === "location_off";
+      const label = isLocationOff ? "Location Off" : "No Signal";
+      const description = isLocationOff
+        ? "Phone location/GPS was off or permission was blocked."
+        : "Live location updates were not reaching the server.";
+
+      return {
+        type: event.type,
+        title: `${label} ${formatDurationBetween(event.startedAt, event.endedAt)}`.trim(),
+        timeLabel: `${fmt(event.startedAt)} - ${fmt(event.endedAt)}`,
+        description,
+        badge: event.reason || description,
+      };
+    });
+  const trackingIssueTimelineHistory = trackingIssueTimelineEvents.length ? (
+    <>
+      {trackingIssueTimelineEvents.map((event, index) => (
+        <TrackingIssueCard
+          key={`${event.type}-${event.timeLabel}-${index}`}
+          event={event}
+          compact
+        />
+      ))}
+    </>
+  ) : null;
 
   const renderPunchPhoto = (location, label) => {
-  const firstPhoto = Array.isArray(location?.photos) ? location.photos[0] : null;
-  const rawUrl = firstPhoto?.url || (typeof firstPhoto === "string" ? firstPhoto : null);
-  const candidates = getPhotoUrlCandidates(rawUrl);
+    const firstPhoto = Array.isArray(location?.photos) ? location.photos[0] : null;
+    const rawUrl = firstPhoto?.url || (typeof firstPhoto === "string" ? firstPhoto : null);
+    const candidates = getPhotoUrlCandidates(rawUrl);
 
-  if (!candidates.length) {
+    if (!candidates.length) {
+      return (
+        <Box sx={{
+          width: 72, height: 72, borderRadius: "10px", flexShrink: 0,
+          border: "1px dashed #cbd5e1", bgcolor: "#f8fafc", color: "#cbd5e1",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          alignSelf: "flex-start",
+        }}>
+          <PhotoCamera sx={{ fontSize: 20 }} />
+        </Box>
+      );
+    }
+
+    const photoKey = `${label}:${rawUrl}`;
+    const url = resolvedPhotoUrls[photoKey] || candidates[0];
+
     return (
-      <Box sx={{
-        width: 72, height: 72, borderRadius: "10px", flexShrink: 0,
-        border: "1px dashed #cbd5e1", bgcolor: "#f8fafc", color: "#cbd5e1",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        alignSelf: "flex-start",
-      }}>
-        <PhotoCamera sx={{ fontSize: 20 }} />
+      <Box
+        component="button"
+        type="button"
+        onClick={() => setPreviewImage({ url, label })}
+        sx={{ p: 0, border: "none", bgcolor: "transparent", cursor: "pointer", flexShrink: 0, alignSelf: "flex-start" }}
+      >
+        <Box
+          component="img"
+          src={url}
+          alt={label}
+          onError={() => {
+            const currentUrl = resolvedPhotoUrls[photoKey] || candidates[0];
+            const currentIndex = candidates.indexOf(currentUrl);
+            const nextUrl = candidates[currentIndex + 1];
+            if (nextUrl) setResolvedPhotoUrls((prev) => ({ ...prev, [photoKey]: nextUrl }));
+          }}
+          sx={{
+            width: 72, height: 72, objectFit: "cover", borderRadius: "10px",
+            border: "2px solid #e2e8f0", boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
+            transition: "transform 0.2s, box-shadow 0.2s",
+            "&:hover": { transform: "scale(1.05)", boxShadow: "0 4px 16px rgba(0,0,0,0.15)" },
+          }}
+        />
       </Box>
     );
-  }
-
-  const photoKey = `${label}:${rawUrl}`;
-  const url = resolvedPhotoUrls[photoKey] || candidates[0];
-
-  return (
-    <Box
-      component="button"
-      type="button"
-      onClick={() => setPreviewImage({ url, label })}
-      sx={{ p: 0, border: "none", bgcolor: "transparent", cursor: "pointer", flexShrink: 0, alignSelf: "flex-start" }}
-    >
-      <Box
-        component="img"
-        src={url}
-        alt={label}
-        onError={() => {
-          const currentUrl = resolvedPhotoUrls[photoKey] || candidates[0];
-          const currentIndex = candidates.indexOf(currentUrl);
-          const nextUrl = candidates[currentIndex + 1];
-          if (nextUrl) setResolvedPhotoUrls((prev) => ({ ...prev, [photoKey]: nextUrl }));
-        }}
-        sx={{
-          width: 72, height: 72, objectFit: "cover", borderRadius: "10px",
-          border: "2px solid #e2e8f0", boxShadow: "0 2px 8px rgba(15,23,42,0.08)",
-          transition: "transform 0.2s, box-shadow 0.2s",
-          "&:hover": { transform: "scale(1.05)", boxShadow: "0 4px 16px rgba(0,0,0,0.15)" },
-        }}
-      />
-    </Box>
-  );
-};
+  };
 
 
   const batteryChip = currentBatteryChip;
 
   return (
     <>
-    <Box sx={{ minHeight: "100vh", bgcolor: "#f4f6fb" }}>
-      <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} filters={filters} onApply={setFilters} />
+      <Box sx={{ minHeight: "100vh", bgcolor: "#f4f6fb" }}>
+        <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} filters={filters} onApply={setFilters} />
 
-      <Box sx={{ p: { xs: 2, sm: 3, lg: 4 }, maxWidth: 1400, mx: "auto" }}>
-        {error && (
-          <Alert severity="error" sx={{ mb: 2, borderRadius: "10px" }}
-            action={<Button size="small" onClick={handleRefresh}>Retry</Button>}>
-            {error}
-          </Alert>
-        )}
+        <Box sx={{ p: { xs: 2, sm: 3, lg: 4 }, maxWidth: 1400, mx: "auto" }}>
+          {error && (
+            <Alert severity="error" sx={{ mb: 2, borderRadius: "10px" }}
+              action={<Button size="small" onClick={handleRefresh}>Retry</Button>}>
+              {error}
+            </Alert>
+          )}
 
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 420px" }, gap: 3, alignItems: "start" }}>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1fr 420px" }, gap: 3, alignItems: "start" }}>
 
-          {/* ── LEFT ── */}
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+            {/* ── LEFT ── */}
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
 
-            {/* Auto-visit toast */}
-            {autoVisitToast && (
-              <Box sx={{
-                bgcolor: "#0f172a", color: "#fff", borderRadius: "14px", px: 2.5, py: 1.75,
-                display: "flex", alignItems: "center", gap: 2,
-                boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
-                animation: "fadeSlideIn 0.35s ease",
-                "@keyframes fadeSlideIn": { from: { opacity: 0, transform: "translateY(-10px)" }, to: { opacity: 1, transform: "translateY(0)" } },
-              }}>
-                <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: SUCCESS, flexShrink: 0, animation: "avp 1.5s ease-in-out infinite", "@keyframes avp": { "0%,100%": { opacity: 1 }, "50%": { opacity: 0.4 } } }} />
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontSize: "0.84rem", fontWeight: 700, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    📍 {autoVisitToast.locationName}
-                  </Typography>
-                  {autoVisitToast.address && (
-                    <Typography sx={{ fontSize: "0.7rem", color: "#cbd5e1", mt: 0.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {autoVisitToast.address}
+              {/* Auto-visit toast */}
+              {autoVisitToast && (
+                <Box sx={{
+                  bgcolor: "#0f172a", color: "#fff", borderRadius: "14px", px: 2.5, py: 1.75,
+                  display: "flex", alignItems: "center", gap: 2,
+                  boxShadow: "0 8px 32px rgba(0,0,0,0.18)",
+                  animation: "fadeSlideIn 0.35s ease",
+                  "@keyframes fadeSlideIn": { from: { opacity: 0, transform: "translateY(-10px)" }, to: { opacity: 1, transform: "translateY(0)" } },
+                }}>
+                  <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: SUCCESS, flexShrink: 0, animation: "avp 1.5s ease-in-out infinite", "@keyframes avp": { "0%,100%": { opacity: 1 }, "50%": { opacity: 0.4 } } }} />
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography sx={{ fontSize: "0.84rem", fontWeight: 700, color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      📍 {autoVisitToast.locationName}
                     </Typography>
-                  )}
-                  <Typography sx={{ fontSize: "0.7rem", color: "#94a3b8", mt: 0.2 }}>
-                    Auto-visit · stopped {autoVisitToast.dwellMins} min
-                  </Typography>
-                </Box>
-                <Box sx={{ px: 1.5, py: 0.5, bgcolor: alpha(SUCCESS, 0.15), borderRadius: "8px", border: `1px solid ${alpha(SUCCESS, 0.25)}`, flexShrink: 0 }}>
-                  <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: SUCCESS }}>{autoVisitToast.dwellMins} min</Typography>
-                </Box>
-              </Box>
-            )}
-
-            {isAdminView && (
-              <Box sx={{
-                bgcolor: "#fff",
-                borderRadius: "16px",
-                border: "1px solid #e8edf2",
-                boxShadow: "0 4px 24px rgba(0,0,0,0.04)",
-                p: { xs: 2, sm: 2.5 },
-                display: "flex",
-                alignItems: { xs: "flex-start", sm: "center" },
-                justifyContent: "space-between",
-                gap: 2,
-                flexWrap: "wrap",
-              }}>
-                <Box sx={{ width: "100%", display: "flex", justifyContent: "flex-start" }}>
-                  <Button
-                    onClick={() => navigate(-1)}
-                    startIcon={<ArrowBack />}
-                    sx={{
-                      minWidth: 0,
-                      px: 1.25,
-                      py: 0.65,
-                      borderRadius: "10px",
-                      color: "#475569",
-                      bgcolor: "#f8fafc",
-                      border: "1px solid #e2e8f0",
-                      fontWeight: 700,
-                      textTransform: "none",
-                      "&:hover": { bgcolor: "#eef2f7", borderColor: "#cbd5e1" },
-                    }}
-                  >
-                    Back
-                  </Button>
-                </Box>
-
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
-                  <Box sx={{
-                    width: 50,
-                    height: 50,
-                    borderRadius: "14px",
-                    bgcolor: alpha(PRIMARY, 0.12),
-                    color: PRIMARY,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontSize: "1rem",
-                    fontWeight: 800,
-                    flexShrink: 0,
-                  }}>
-                    {memberInitials}
-                  </Box>
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontSize: { xs: "1rem", sm: "1.08rem" }, fontWeight: 800, color: "#0f172a", lineHeight: 1.2 }}>
-                      {memberName}
-                    </Typography>
-                    <Typography sx={{ fontSize: "0.8rem", color: "#64748b", mt: 0.35 }}>
-                      {memberRole}
+                    {autoVisitToast.address && (
+                      <Typography sx={{ fontSize: "0.7rem", color: "#cbd5e1", mt: 0.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {autoVisitToast.address}
+                      </Typography>
+                    )}
+                    <Typography sx={{ fontSize: "0.7rem", color: "#94a3b8", mt: 0.2 }}>
+                      Auto-visit · stopped {autoVisitToast.dwellMins} min
                     </Typography>
                   </Box>
-                </Box>
-
-                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                  <Chip
-                    size="small"
-                    label={`${batteryChip.label}${batteryInfo.isCharging ? " • Charging" : ""}`}
-                    sx={{ bgcolor: batteryChip.bg, color: batteryChip.color, fontWeight: 700, border: `1px solid ${batteryChip.border}` }}
-                  />
-                  {memberPhone && (
-                    <Chip
-                      size="small"
-                      label={memberPhone}
-                      sx={{ bgcolor: "#f8fafc", color: "#334155", fontWeight: 600, border: "1px solid #e2e8f0" }}
-                    />
-                  )}
-                  {memberEmail && (
-                    <Chip
-                      size="small"
-                      label={memberEmail}
-                      sx={{ bgcolor: alpha(PRIMARY, 0.06), color: PRIMARY, fontWeight: 600 }}
-                    />
-                  )}
-                </Box>
-              </Box>
-            )}
-
-            {/* Map */}
-            <Box sx={{
-              borderRadius: "16px", overflow: "hidden", border: "1px solid #e2e8f0",
-              height: fullscreen ? "70vh" : { xs: 300, sm: 400, lg: 460 },
-              boxShadow: "0 4px 24px rgba(0,0,0,0.06)", transition: "height 0.3s ease",
-              position: "relative",
-            }}>
-              <Box sx={{
-                position: "absolute",
-                top: 12,
-                left: 12,
-                zIndex: 1000,
-                bgcolor: "rgba(255,255,255,0.96)",
-                backdropFilter: "blur(10px)",
-                border: "1px solid rgba(226,232,240,0.95)",
-                borderRadius: "14px",
-                px: 1.5,
-                py: 1.1,
-                boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
-                maxWidth: { xs: "calc(100% - 110px)", sm: 320 },
-              }}>
-                <Typography sx={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#64748b", mb: 0.2 }}>
-                  Route View
-                </Typography>
-                <Typography sx={{ fontSize: { xs: "0.92rem", sm: "1rem" }, fontWeight: 800, color: "#0f172a", lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {memberName}
-                </Typography>
-                <Typography sx={{ fontSize: "0.75rem", color: "#64748b", mt: 0.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {memberRole}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}
-                </Typography>
-              </Box>
-
-              <Tooltip title={fullscreen ? "Exit fullscreen" : "Fullscreen"} placement="left">
-                <Box onClick={() => setFullscreen(p => !p)} sx={{ position: "absolute", top: 50, right: 10, zIndex: 1000, bgcolor: "#fff", borderRadius: "10px", p: 0.75, cursor: "pointer", boxShadow: "0 2px 10px rgba(0,0,0,0.12)", border: "1px solid #e2e8f0", display: "flex", "&:hover": { bgcolor: "#f8fafc" } }}>
-                  {fullscreen ? <FullscreenExit sx={{ fontSize: 18, color: "#374151" }} /> : <Fullscreen sx={{ fontSize: 18, color: "#374151" }} />}
-                </Box>
-              </Tooltip>
-
-              {dwellInfo && dwellInfo.mins >= 1 && (
-                <Box sx={{ position: "absolute", bottom: 48, left: 10, zIndex: 1000, bgcolor: "rgba(255,255,255,0.95)", borderRadius: "10px", px: 1.5, py: 0.75, display: "flex", alignItems: "center", gap: 1, boxShadow: "0 2px 10px rgba(0,0,0,0.12)", border: "1px solid #e2e8f0" }}>
-                  <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: WARNING, animation: "dp 1.5s ease-in-out infinite", "@keyframes dp": { "0%,100%": { opacity: 1 }, "50%": { opacity: 0.3 } } }} />
-                  <Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: "#0f172a" }}>Stopped {dwellInfo.mins} min</Typography>
-                  {dwellInfo.mins < 10 && <Typography sx={{ fontSize: "0.65rem", color: "#94a3b8" }}>· visit in {10 - dwellInfo.mins} min</Typography>}
+                  <Box sx={{ px: 1.5, py: 0.5, bgcolor: alpha(SUCCESS, 0.15), borderRadius: "8px", border: `1px solid ${alpha(SUCCESS, 0.25)}`, flexShrink: 0 }}>
+                    <Typography sx={{ fontSize: "0.8rem", fontWeight: 800, color: SUCCESS }}>{autoVisitToast.dwellMins} min</Typography>
+                  </Box>
                 </Box>
               )}
 
-              <Tooltip title="Go to my location" placement="left">
-                <Box onClick={handleLocateMe} sx={{ position: "absolute", top: 96, right: 10, zIndex: 1000, bgcolor: locating ? PRIMARY : "#fff", borderRadius: "10px", p: 0.75, cursor: "pointer", boxShadow: "0 2px 10px rgba(0,0,0,0.12)", border: `1px solid ${locating ? PRIMARY : "#e2e8f0"}`, display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s", "&:hover": { bgcolor: locating ? PRIMARY : alpha(PRIMARY, 0.08), borderColor: PRIMARY } }}>
-                  {locating ? <CircularProgress size={18} sx={{ color: "#fff" }} /> : <GpsFixed sx={{ fontSize: 18, color: PRIMARY }} />}
-                </Box>
-              </Tooltip>
-          
+              {isAdminView && (
+                <Box sx={{
+                  bgcolor: "#fff",
+                  borderRadius: "16px",
+                  border: "1px solid #e8edf2",
+                  boxShadow: "0 4px 20px rgba(0,0,0,0.03)",
+                  px: 2.5,
+                  py: 1.5,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 2,
+                  flexWrap: "wrap",
+                }}>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: 0 }}>
+                    <Button
+                      onClick={() => navigate(-1)}
+                      startIcon={<ArrowBack sx={{ fontSize: 16 }} />}
+                      size="small"
+                      sx={{
+                        minWidth: 0,
+                        px: 1.25,
+                        py: 0.5,
+                        borderRadius: "10px",
+                        color: "#475569",
+                        bgcolor: "#f8fafc",
+                        border: "1px solid #e2e8f0",
+                        fontWeight: 700,
+                        fontSize: "0.75rem",
+                        textTransform: "none",
+                        "&:hover": { bgcolor: "#eef2f7", borderColor: "#cbd5e1" },
+                      }}
+                    >
+                      Back
+                    </Button>
 
-
-           <LiveTrackingMap
-  isPunchedIn={isPunchedIn}
-  hasPunchedOut={hasPunchedOut}
-  userId={targetUserId}
-  isOwner={!isAdminView}
-  height="100%"
-  locateTrigger={locateTrigger}
-  onDistanceChange={setMapDistance}
-  punchInLocation={punchInLocation}
-  currentLocationPoint={currentMapLocationPoint}
-  visits={[...visibleVisits, ...mapStops]} 
-  selectedDate={
-    filters.dateRange?.match(/^\d{4}-\d{2}-\d{2}$/)
-      ? filters.dateRange
-      : (() => {
-          const now = new Date();
-          if (filters.dateRange === "yesterday") now.setDate(now.getDate() - 1);
-          return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
-        })()
-  }
-/>
-
-
-            </Box>
-
-            {/* Stats row */}
-            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)",  gap: 2 }}>
-              <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
-                  <Route sx={{ fontSize: 20, color: PRIMARY }} />
-                  <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Distance</Typography>
-                </Box>
-                {loading ? <Skeleton width={60} height={32} /> : (
-                  <>
-<Typography sx={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.5px", lineHeight: 1 }}>
-  {displayDistanceKm.toFixed(2)}{" "}
-  <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>km</Typography>
-</Typography>
-<Typography sx={{ fontSize: "0.65rem", color: "#94a3b8", mt: 0.5 }}>
-  {isMapboxDistance && roadDistanceKm > 0
-    ? "Mapbox verified road KM"
-    : useMapRouteDistance
-    ? "Shown red route KM"
-    : roadDistanceKm > 0
-    ? "Road distance for petrol"
-    : gpsDistanceKm > 0
-    ? "Verified GPS fallback"
-    : "Distance estimate"}
-</Typography>
-{isMapboxDistance && roadDistance?.quality && (
-  <Typography sx={{ fontSize: "0.65rem", color: "#16a34a", mt: 0.25 }}>
-    Match quality: {roadDistance.quality}
-    {roadDistance.confidence != null ? ` (${Math.round(Number(roadDistance.confidence) * 100)}%)` : ""}
-  </Typography>
-)}
-{gpsDistanceKm >= 0.05 && (
-  <Typography sx={{ fontSize: "0.65rem", color: "#64748b", mt: 0.25 }}>
-    GPS verified: {gpsDistanceKm.toFixed(1)} km
-  </Typography>
-)}
-{mapRouteKm >= 0.05 && (
-  <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.7), mt: 0.25 }}>
-    Map route: {mapRouteKm.toFixed(1)} km
-  </Typography>
-)}
-{totalDist >= 0.05 && (
-  <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.6), mt: 0.25 }}>
-    Visit-to-visit road total: {totalDist.toFixed(1)} km
-  </Typography>
-)}
-                  </>
-                )}
-              </Box>
-
-              <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
-                  <LocationOn sx={{ fontSize: 20, color: PRIMARY }} />
-                  <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Visits</Typography>
-                </Box>
-                {loading ? <Skeleton width={60} height={32} /> : (
-                  <Typography sx={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.5px", lineHeight: 1 }}>
-                    {visibleVisits.length}{" "}
-                    <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>stops</Typography>
-                  </Typography>
-                )}
-              </Box>
-
-              <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
-                  <Timer sx={{ fontSize: 20, color: PRIMARY }} />
-                  <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Avg. Time</Typography>
-                </Box>
-                {loading ? <Skeleton width={60} height={32} /> : (
-                  <Typography sx={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.5px", lineHeight: 1 }}>
-                    {avgTime}{" "}
-                    <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>mins</Typography>
-                  </Typography>
-                )}
-              </Box>
-            </Box>
-
-            <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)" }}>
-              <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
-                <Box sx={{ display: "flex", gap: 1.5, minWidth: 0, flex: 1 }}>
-                  <Box sx={{ width: 40, height: 40, borderRadius: "12px", bgcolor: alpha(SUCCESS, 0.12), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    <MyLocation sx={{ color: SUCCESS, fontSize: 21 }} />
-                  </Box>
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography sx={{ color: "#64748b", fontWeight: 700, fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                      Current Location
-                    </Typography>
-                    {latestLocationLoading && !latestLocation ? (
-                      <Box sx={{ mt: 1 }}>
-                        <Skeleton width="70%" height={24} />
-                        <Skeleton width="42%" height={18} />
+                    <Box sx={{
+                      width: 44,
+                      height: 44,
+                      borderRadius: "12px",
+                      bgcolor: alpha(PRIMARY, 0.12),
+                      color: PRIMARY,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: "1rem",
+                      fontWeight: 800,
+                      flexShrink: 0,
+                    }}>
+                      {memberInitials}
+                    </Box>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                        <Typography sx={{ fontSize: "1.05rem", fontWeight: 800, color: "#0f172a", lineHeight: 1.2 }}>
+                          {memberName}
+                        </Typography>
+                        {memberRole && (
+                          <Chip
+                            size="small"
+                            label={memberRole}
+                            sx={{ height: 20, fontSize: "0.68rem", fontWeight: 700, bgcolor: "#f1f5f9", color: "#475569" }}
+                          />
+                        )}
                       </Box>
-                    ) : latestLocationPoint ? (
-                      <>
-                        <Typography sx={{ mt: 0.7, fontSize: "0.95rem", color: "#0f172a", fontWeight: 700, lineHeight: 1.35 }}>
-                          {latestLocationPoint.address || "Address not available"}
-                        </Typography>
-                        <Typography sx={{ mt: 0.6, fontSize: "0.78rem", color: "#64748b", wordBreak: "break-word" }}>
-                          {latestLocationPoint.lat.toFixed(6)}, {latestLocationPoint.lng.toFixed(6)}
-                          {Number.isFinite(Number(latestLocation?.accuracy)) ? ` · Accuracy ${Math.round(Number(latestLocation.accuracy))} m` : ""}
-                        </Typography>
-                      </>
-                    ) : (
-                      <Typography sx={{ mt: 0.7, fontSize: "0.9rem", color: "#64748b", fontWeight: 600 }}>
-                        No current GPS location found yet
-                      </Typography>
+                    </Box>
+                  </Box>
+
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                    <Tooltip title={dutyStatusReason}>
+                      <Button
+                        size="small"
+                        disableElevation
+                        sx={{
+                          minHeight: 24,
+                          px: 1.15,
+                          py: 0.15,
+                          borderRadius: "999px",
+                          bgcolor: dutyStatus.bg,
+                          color: dutyStatus.color,
+                          border: `1px solid ${dutyStatus.border}`,
+                          fontSize: "0.72rem",
+                          fontWeight: 800,
+                          lineHeight: 1.2,
+                          textTransform: "none",
+                          "&:hover": { bgcolor: dutyStatus.bg, borderColor: dutyStatus.color },
+                        }}
+                        startIcon={
+                          <Box
+                            sx={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: "50%",
+                              bgcolor: dutyStatus.dotColor,
+                              boxShadow:
+                                dutyStatusKey === "active" || dutyStatusKey === "location_off" || dutyStatusKey === "no_signal"
+                                  ? `0 0 0 4px ${alpha(dutyStatus.dotColor, 0.12)}`
+                                  : "none",
+                            }}
+                          />
+                        }
+                      >
+                        {dutyStatus.label}
+                      </Button>
+                    </Tooltip>
+                    <Chip
+                      size="small"
+                      label={`${batteryChip.label}${batteryInfo.isCharging ? " • Charging" : ""}`}
+                      sx={{ bgcolor: batteryChip.bg, color: batteryChip.color, fontWeight: 700, border: `1px solid ${batteryChip.border}` }}
+                    />
+                    {(() => {
+                      const isSignalLost =
+                        dutyStatusKey === "no_signal" ||
+                        dutyStatusKey === "location_off" ||
+                        (trackingState === "no_signal" && !isHeartbeatAlive) ||
+                        trackingState === "location_off" ||
+                        trackingStatus?.networkType === "none";
+                      const netType = isSignalLost
+                        ? "none"
+                        : trackingStatus?.networkType === "wifi"
+                          ? "wifi"
+                          : "cellular";
+                      const networkChip =
+                        netType === "wifi"
+                          ? { label: "Wi-Fi", icon: <Wifi sx={{ fontSize: 15 }} />, bg: "#eff6ff", color: "#2563eb", border: "#bfdbfe" }
+                          : netType === "cellular"
+                            ? { label: "Mobile Data", icon: <SwapVert sx={{ fontSize: 15 }} />, bg: "#f0fdf4", color: "#16a34a", border: "#bbf7d0" }
+                            : { label: "Offline", icon: <SwapVert sx={{ fontSize: 15 }} />, bg: "#fef2f2", color: "#ef4444", border: "#fecaca" };
+                      return (
+                        <Chip
+                          size="small"
+                          icon={networkChip.icon}
+                          label={networkChip.label}
+                          sx={{
+                            bgcolor: networkChip.bg,
+                            color: networkChip.color,
+                            fontWeight: 700,
+                            border: `1px solid ${networkChip.border}`,
+                            "& .MuiChip-icon": { color: networkChip.color },
+                          }}
+                        />
+                      );
+                    })()}
+                    {memberPhone && (
+                      <Chip
+                        size="small"
+                        label={memberPhone}
+                        sx={{ bgcolor: "#f8fafc", color: "#334155", fontWeight: 600, border: "1px solid #e2e8f0" }}
+                      />
+                    )}
+                    {memberEmail && (
+                      <Chip
+                        size="small"
+                        label={memberEmail}
+                        sx={{ bgcolor: alpha(PRIMARY, 0.06), color: PRIMARY, fontWeight: 600 }}
+                      />
                     )}
                   </Box>
                 </Box>
-                <Box sx={{ textAlign: { xs: "left", sm: "right" }, minWidth: 150 }}>
-                  <Typography sx={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 700 }}>
-                    Updates every 5 min
-                  </Typography>
-                  <Typography sx={{ mt: 0.4, fontSize: "0.9rem", color: PRIMARY, fontWeight: 800 }}>
-                    {formatLastSeen(latestLocationPoint?.recordedAt)}
-                  </Typography>
-                </Box>
-              </Box>
-            </Box>
+              )}
 
-            {/* Completion bar */}
-            {!loading && visibleVisits.length > 0 && (
-              <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2" }}>
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: "0.85rem", color: "#0f172a" }}>Visit Completion</Typography>
-                  <Typography sx={{ fontWeight: 800, fontSize: "1rem", color: PRIMARY }}>
-                    {Math.round((completedCount / visibleVisits.length) * 100)}%
+              {/* Map */}
+              <Box sx={{
+                borderRadius: "14px", overflow: "hidden", border: "1px solid #e2e8f0",
+                height: fullscreen ? "82vh" : { xs: 350, sm: 420, lg: 460 },
+                boxShadow: "0 2px 12px rgba(0,0,0,0.04)", transition: "height 0.3s ease",
+                position: "relative",
+              }}>
+                <Box sx={{
+                  display: "none",
+                  position: "absolute",
+                  top: 12,
+                  left: 12,
+                  zIndex: 1000,
+                  bgcolor: "rgba(255,255,255,0.96)",
+                  backdropFilter: "blur(10px)",
+                  border: "1px solid rgba(226,232,240,0.95)",
+                  borderRadius: "14px",
+                  px: 1.5,
+                  py: 1.1,
+                  boxShadow: "0 8px 24px rgba(15,23,42,0.08)",
+                  maxWidth: { xs: "calc(100% - 110px)", sm: 320 },
+                }}>
+                  <Typography sx={{ fontSize: "0.7rem", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#64748b", mb: 0.2 }}>
+                    Route View
+                  </Typography>
+                  <Typography sx={{ fontSize: { xs: "0.92rem", sm: "1rem" }, fontWeight: 800, color: "#0f172a", lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {memberName}
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.75rem", color: "#64748b", mt: 0.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {memberRole}{updatedLabel ? ` · Updated ${updatedLabel}` : ""}
                   </Typography>
                 </Box>
-                <Box sx={{ display: "flex", height: 10, borderRadius: "999px", overflow: "hidden", bgcolor: "#f1f5f9", mb: 1.5 }}>
-                  {completedCount  > 0 && <Box sx={{ width: `${(completedCount  / visibleVisits.length) * 100}%`, bgcolor: SUCCESS, transition: "width 0.6s" }} />}
-                  {inProgressCount > 0 && <Box sx={{ width: `${(inProgressCount / visibleVisits.length) * 100}%`, bgcolor: PRIMARY, animation: "sh 1.5s ease-in-out infinite", "@keyframes sh": { "0%,100%": { opacity: 1 }, "50%": { opacity: 0.5 } } }} />}
-                  {cancelledCount  > 0 && <Box sx={{ width: `${(cancelledCount  / visibleVisits.length) * 100}%`, bgcolor: ERROR, opacity: 0.45 }} />}
-                </Box>
-                <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-                  {[
-                    { label: "Done",      count: completedCount,  color: SUCCESS },
-                    { label: "Active",    count: inProgressCount, color: PRIMARY },
-                    { label: "Cancelled", count: cancelledCount,  color: ERROR   },
-                  ].map(s => (
-                    <Box key={s.label} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                      <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: s.color }} />
-                      <Typography sx={{ fontSize: "0.72rem", color: "#64748b" }}>{s.label}</Typography>
-                      <Box sx={{ px: 0.75, py: 0.1, borderRadius: "4px", bgcolor: alpha(s.color, 0.1) }}>
-                        <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: s.color }}>
-                          {s.count} · {Math.round((s.count / visibleVisits.length) * 100)}%
-                        </Typography>
-                      </Box>
-                    </Box>
-                  ))}
-                </Box>
-              </Box>
-            )}
-          </Box>
 
-          {/* ── RIGHT — Visit Timeline ── */}
-          <Box sx={{
-            bgcolor: "#fff", borderRadius: "16px", border: "1px solid #e8edf2",
-            boxShadow: "0 4px 24px rgba(0,0,0,0.05)", overflow: "hidden",
-            display: "flex", flexDirection: "column",
-            position: { lg: "sticky" }, top: { lg: 16 },
-            maxHeight: { lg: "calc(100vh - 32px)" },
-          }}>
-            {/* Header */}
-            <Box sx={{ px: 3, py: 2.5, borderBottom: "1px solid #f1f5f9" }}>
-              <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 0.5 }}>
-                <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: "#0f172a" }}>Visit Timeline</Typography>
-                <Tooltip title="Refresh">
-                  <IconButton size="small" onClick={handleRefresh}
-                    sx={{ color: "#94a3b8", "&:hover": { color: PRIMARY, bgcolor: alpha(PRIMARY, 0.06) } }}>
-                    <Refresh sx={{ fontSize: 16 }} />
-                  </IconButton>
+                <Tooltip title={fullscreen ? "Exit fullscreen" : "Fullscreen"} placement="left">
+                  <Box onClick={() => setFullscreen(p => !p)} sx={{ position: "absolute", top: 50, right: 10, zIndex: 1000, bgcolor: "#fff", borderRadius: "10px", p: 0.75, cursor: "pointer", boxShadow: "0 2px 10px rgba(0,0,0,0.12)", border: "1px solid #e2e8f0", display: "flex", "&:hover": { bgcolor: "#f8fafc" } }}>
+                    {fullscreen ? <FullscreenExit sx={{ fontSize: 18, color: "#374151" }} /> : <Fullscreen sx={{ fontSize: 18, color: "#374151" }} />}
+                  </Box>
                 </Tooltip>
-              </Box>
 
-              {!loading && displayDistanceKm >= 0.005 && (
-                <Chip
-                  icon={<Route sx={{ fontSize: "13px !important" }} />}
-                  label={`${displayDistanceKm.toFixed(2)} km  distance`}
-                  size="small"
-                  sx={{ mb: 0.75, bgcolor: alpha(PRIMARY, 0.08), color: PRIMARY, fontWeight: 700, fontSize: "0.7rem", height: 22, "& .MuiChip-icon": { color: PRIMARY } }}
+                {dwellInfo && dwellInfo.mins >= 1 && (
+                  <Box sx={{ position: "absolute", bottom: 48, left: 10, zIndex: 1000, bgcolor: "rgba(255,255,255,0.95)", borderRadius: "10px", px: 1.5, py: 0.75, display: "flex", alignItems: "center", gap: 1, boxShadow: "0 2px 10px rgba(0,0,0,0.12)", border: "1px solid #e2e8f0" }}>
+                    <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: WARNING, animation: "dp 1.5s ease-in-out infinite", "@keyframes dp": { "0%,100%": { opacity: 1 }, "50%": { opacity: 0.3 } } }} />
+                    <Typography sx={{ fontSize: "0.72rem", fontWeight: 700, color: "#0f172a" }}>Stopped {dwellInfo.mins} min</Typography>
+                    {dwellInfo.mins < 10 && <Typography sx={{ fontSize: "0.65rem", color: "#94a3b8" }}>· visit in {10 - dwellInfo.mins} min</Typography>}
+                  </Box>
+                )}
+
+                <Tooltip title="Go to my location" placement="left">
+                  <Box onClick={handleLocateMe} sx={{ position: "absolute", top: 96, right: 10, zIndex: 1000, bgcolor: locating ? PRIMARY : "#fff", borderRadius: "10px", p: 0.75, cursor: "pointer", boxShadow: "0 2px 10px rgba(0,0,0,0.12)", border: `1px solid ${locating ? PRIMARY : "#e2e8f0"}`, display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s", "&:hover": { bgcolor: locating ? PRIMARY : alpha(PRIMARY, 0.08), borderColor: PRIMARY } }}>
+                    {locating ? <CircularProgress size={18} sx={{ color: "#fff" }} /> : <GpsFixed sx={{ fontSize: 18, color: PRIMARY }} />}
+                  </Box>
+                </Tooltip>
+
+
+
+                <LiveTrackingMap
+                  isPunchedIn={hasSelectedDayPunchIn}
+                  hasPunchedOut={hasPunchedOut}
+                  userId={targetUserId}
+                  isOwner={!isAdminView}
+                  height="100%"
+                  locateTrigger={locateTrigger}
+                  onDistanceChange={hasSelectedDayPunchIn ? handleMapDistanceChange : undefined}
+                  onCurrentLocationChange={hasSelectedDayPunchIn ? handleMapCurrentLocationChange : undefined}
+                  punchInLocation={hasSelectedDayPunchIn ? punchInLocation : null}
+                  currentLocationPoint={currentMapLocationPoint}
+                  visits={mapTimelineItems}
+                  selectedDate={
+                    filters.dateRange?.match(/^\d{4}-\d{2}-\d{2}$/)
+                      ? filters.dateRange
+                      : (() => {
+                        const now = new Date();
+                        if (filters.dateRange === "yesterday") now.setDate(now.getDate() - 1);
+                        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                      })()
+                  }
                 />
-              )}
-
-              {updatedLabel && (
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
-                  <AccessTime sx={{ fontSize: 12, color: "#94a3b8" }} />
-                  <Typography sx={{ fontSize: "0.7rem", color: "#94a3b8" }}>Updated {updatedLabel}</Typography>
-                </Box>
-              )}
-            </Box>
-
-            {/* Filter bar */}
-            <Box sx={{ px: 3, py: 1.25, borderBottom: "1px solid #f1f5f9", bgcolor: "#fafbfc", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <CalendarToday sx={{ fontSize: 13, color: PRIMARY }} />
-               
-<Typography sx={{ fontSize: "0.75rem", fontWeight: 600, color: PRIMARY }}>
-  {filters.dateRange === "today" ? "Today"
-   : filters.dateRange === "yesterday" ? "Yesterday"
-   : filters.dateRange === "week" ? "This Week"
-   : filters.dateRange === "month" ? "This Month"
-   : filters.dateRange?.match(/^\d{4}-\d{2}-\d{2}$/)
-     ? new Date(filters.dateRange).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-     : filters.dateRange}
-</Typography>
 
 
-                <Typography sx={{ fontSize: "0.72rem", color: "#94a3b8" }}>
-                  · {loading ? "…" : `${visibleVisits.length} visit${visibleVisits.length !== 1 ? "s" : ""}`}
-                </Typography>
               </Box>
-              <Badge badgeContent={filters.statuses?.length || 0} color="primary"
-                sx={{ "& .MuiBadge-badge": { fontSize: "0.6rem", height: 16, minWidth: 16 } }}>
-                <Box onClick={() => setFilterOpen(true)} sx={{ display: "flex", alignItems: "center", gap: 0.5, cursor: "pointer", px: 1, py: 0.4, borderRadius: "6px", "&:hover": { bgcolor: alpha(PRIMARY, 0.06) } }}>
-                  <FilterList sx={{ fontSize: 15, color: PRIMARY }} />
-                  <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: PRIMARY }}>Filter</Typography>
+
+              {/* Stats row */}
+              <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 2 }}>
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                    <Route sx={{ fontSize: 20, color: PRIMARY }} />
+                    <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Distance</Typography>
+                  </Box>
+                  {loading ? <Skeleton width={60} height={32} /> : (
+                    <>
+                      <Typography sx={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.5px", lineHeight: 1 }}>
+                        {displayDistanceKm.toFixed(2)}{" "}
+                        <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>km</Typography>
+                      </Typography>
+                      <Typography sx={{ fontSize: "0.65rem", color: "#94a3b8", mt: 0.5 }}>
+                        {isMapboxDistance && roadDistanceKm > 0
+                          ? "Mapbox verified road KM"
+                          : isGpsFallbackDistance && roadDistanceKm > 0
+                            ? "GPS fallback distance"
+                            : roadDistanceKm > 0
+                              ? "Road distance for petrol"
+                              : totalDist > 0
+                                ? "Visit-to-visit road total"
+                                : shouldShowMovementDistance && useMapRouteDistance
+                                  ? "Shown red route KM"
+                                  : "No visit movement"}
+                      </Typography>
+                      {isMapboxDistance && roadDistance?.quality && (
+                        <Typography sx={{ fontSize: "0.65rem", color: "#16a34a", mt: 0.25 }}>
+                          Match quality: {roadDistance.quality}
+                          {roadDistance.confidence != null ? ` (${Math.round(Number(roadDistance.confidence) * 100)}%)` : ""}
+                        </Typography>
+                      )}
+                      {isGpsFallbackDistance && roadDistanceKm > 0 && (
+                        <Typography sx={{ fontSize: "0.65rem", color: WARNING, mt: 0.25 }}>
+                          Road API unavailable. Showing GPS estimate.
+                        </Typography>
+                      )}
+                      {gpsDistanceKm >= 0.05 && (
+                        <Typography sx={{ fontSize: "0.65rem", color: "#64748b", mt: 0.25 }}>
+                          GPS verified: {gpsDistanceKm.toFixed(1)} km
+                        </Typography>
+                      )}
+                      {mapRouteKm >= 0.05 && (
+                        <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.7), mt: 0.25 }}>
+                          Map route: {mapRouteKm.toFixed(1)} km
+                        </Typography>
+                      )}
+                      {totalDist >= 0.05 && (
+                        <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.6), mt: 0.25 }}>
+                          Visit-to-visit road total: {totalDist.toFixed(1)} km
+                        </Typography>
+                      )}
+                    </>
+                  )}
                 </Box>
-              </Badge>
+
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                    <LocationOn sx={{ fontSize: 20, color: PRIMARY }} />
+                    <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Visits</Typography>
+                  </Box>
+                  {loading ? <Skeleton width={60} height={32} /> : (
+                    <Typography sx={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.5px", lineHeight: 1 }}>
+                      {visibleVisits.length}{" "}
+                      <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>stops</Typography>
+                    </Typography>
+                  )}
+                </Box>
+
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                    <Timer sx={{ fontSize: 20, color: PRIMARY }} />
+                    <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Avg. Time</Typography>
+                  </Box>
+                  {loading ? <Skeleton width={60} height={32} /> : (
+                    <Typography sx={{ fontSize: "1.4rem", fontWeight: 800, color: "#0f172a", letterSpacing: "-0.5px", lineHeight: 1 }}>
+                      {avgTime}{" "}
+                      <Typography component="span" sx={{ fontSize: "0.75rem", fontWeight: 400, color: "#94a3b8" }}>mins</Typography>
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+
+              <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)" }}>
+                <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
+                  <Box sx={{ display: "flex", gap: 1.5, minWidth: 0, flex: 1 }}>
+                    <Box sx={{ width: 40, height: 40, borderRadius: "12px", bgcolor: alpha(isLatestLocationFresh ? SUCCESS : WARNING, 0.12), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <MyLocation sx={{ color: isLatestLocationFresh ? SUCCESS : WARNING, fontSize: 21 }} />
+                    </Box>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography sx={{ color: "#64748b", fontWeight: 700, fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                        {!hasSelectedDayPunchIn ? "Location Tracking" : isLatestLocationFresh ? "Current Location" : "Last Known Location"}
+                      </Typography>
+                      {!hasSelectedDayPunchIn ? (
+                        <Typography sx={{ mt: 0.7, fontSize: "0.9rem", color: "#64748b", fontWeight: 700 }}>
+                          Not punched in for selected day
+                        </Typography>
+                      ) : latestLocationLoading && !latestLocation ? (
+                        <Box sx={{ mt: 1 }}>
+                          <Skeleton width="70%" height={24} />
+                          <Skeleton width="42%" height={18} />
+                        </Box>
+                      ) : latestLocationPoint ? (
+                        <>
+                          <Typography sx={{ mt: 0.7, fontSize: "0.95rem", color: "#0f172a", fontWeight: 700, lineHeight: 1.35 }}>
+                            {latestLocationPoint.address || (latestAddressResolving ? "Resolving address..." : "Address not available")}
+                          </Typography>
+                          <Typography sx={{ mt: 0.6, fontSize: "0.78rem", color: "#64748b", wordBreak: "break-word" }}>
+                            {latestLocationPoint.lat.toFixed(6)}, {latestLocationPoint.lng.toFixed(6)}
+                            {Number.isFinite(Number(latestLocation?.accuracy)) ? ` - Accuracy ${Math.round(Number(latestLocation.accuracy))} m` : ""}
+                          </Typography>
+                          {!isLatestLocationFresh && (
+                            <Typography sx={{ mt: 0.7, fontSize: "0.78rem", color: WARNING, fontWeight: 700 }}>
+                              Not live. No GPS update received for {formatLastSeen(latestLocationPoint.recordedAt)}.
+                            </Typography>
+                          )}
+                        </>
+                      ) : (
+                        <Typography sx={{ mt: 0.7, fontSize: "0.9rem", color: "#64748b", fontWeight: 600 }}>
+                          No current GPS location found yet
+                        </Typography>
+                      )}
+                    </Box>
+                  </Box>
+                  <Box sx={{ textAlign: { xs: "left", sm: "right" }, minWidth: 150 }}>
+                    <Typography sx={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 700 }}>
+                      {!hasSelectedDayPunchIn ? "Status" : isLatestLocationFresh ? "Updates every 5 min" : "Last update"}
+                    </Typography>
+                    <Typography sx={{ mt: 0.4, fontSize: "0.9rem", color: isLatestLocationFresh ? PRIMARY : WARNING, fontWeight: 800 }}>
+                      {!hasSelectedDayPunchIn ? "Not active" : formatLastSeen(latestLocationPoint?.recordedAt)}
+                    </Typography>
+                  </Box>
+                </Box>
+              </Box>
+
+              {/* Completion bar */}
+              {!loading && visibleVisits.length > 0 && (
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2" }}>
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1.5 }}>
+                    <Typography sx={{ fontWeight: 700, fontSize: "0.85rem", color: "#0f172a" }}>Visit Completion</Typography>
+                    <Typography sx={{ fontWeight: 800, fontSize: "1rem", color: PRIMARY }}>
+                      {Math.round((completedCount / visibleVisits.length) * 100)}%
+                    </Typography>
+                  </Box>
+                  <Box sx={{ display: "flex", height: 10, borderRadius: "999px", overflow: "hidden", bgcolor: "#f1f5f9", mb: 1.5 }}>
+                    {completedCount > 0 && <Box sx={{ width: `${(completedCount / visibleVisits.length) * 100}%`, bgcolor: SUCCESS, transition: "width 0.6s" }} />}
+                    {inProgressCount > 0 && <Box sx={{ width: `${(inProgressCount / visibleVisits.length) * 100}%`, bgcolor: PRIMARY, animation: "sh 1.5s ease-in-out infinite", "@keyframes sh": { "0%,100%": { opacity: 1 }, "50%": { opacity: 0.5 } } }} />}
+                    {cancelledCount > 0 && <Box sx={{ width: `${(cancelledCount / visibleVisits.length) * 100}%`, bgcolor: ERROR, opacity: 0.45 }} />}
+                  </Box>
+                  <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+                    {[
+                      { label: "Done", count: completedCount, color: SUCCESS },
+                      { label: "Active", count: inProgressCount, color: PRIMARY },
+                      { label: "Cancelled", count: cancelledCount, color: ERROR },
+                    ].map(s => (
+                      <Box key={s.label} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                        <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: s.color }} />
+                        <Typography sx={{ fontSize: "0.72rem", color: "#64748b" }}>{s.label}</Typography>
+                        <Box sx={{ px: 0.75, py: 0.1, borderRadius: "4px", bgcolor: alpha(s.color, 0.1) }}>
+                          <Typography sx={{ fontSize: "0.68rem", fontWeight: 700, color: s.color }}>
+                            {s.count} · {Math.round((s.count / visibleVisits.length) * 100)}%
+                          </Typography>
+                        </Box>
+                      </Box>
+                    ))}
+                  </Box>
+                </Box>
+              )}
             </Box>
 
-            {/* Scrollable visits */}
-            <Box sx={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", "&::-webkit-scrollbar": { width: 4 }, "&::-webkit-scrollbar-track": { bgcolor: "#f8fafc" }, "&::-webkit-scrollbar-thumb": { bgcolor: "#e2e8f0", borderRadius: 2 } }}>
-              {loading ? (
-                <Box sx={{ p: 3 }}>
-                  {[1, 2, 3].map(i => (
-                    <Box key={i} sx={{ display: "flex", gap: 2, mb: 3 }}>
-                      <Skeleton variant="circular" width={38} height={38} sx={{ flexShrink: 0 }} />
-                      <Box sx={{ flex: 1 }}>
-                        <Skeleton width="55%" height={20} />
-                        <Skeleton width="80%" height={14} sx={{ mt: 0.5 }} />
-                        <Skeleton width="40%" height={14} sx={{ mt: 0.5 }} />
-                        <Skeleton variant="rounded" width="100%" height={40} sx={{ mt: 1 }} />
-                      </Box>
-                    </Box>
-                  ))}
+            {/* ── RIGHT — Visit Timeline ── */}
+            <Box sx={{
+              bgcolor: "#fff", borderRadius: "16px", border: "1px solid #e8edf2",
+              boxShadow: "0 4px 24px rgba(0,0,0,0.05)", overflow: "hidden",
+              display: "flex", flexDirection: "column",
+              position: { lg: "sticky" }, top: { lg: 16 },
+              maxHeight: { xs: 520, sm: 600, lg: "calc(100vh - 110px)" },
+            }}>
+              {/* Header */}
+              <Box sx={{ px: 3, py: 2.5, borderBottom: "1px solid #f1f5f9" }}>
+                <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 0.5 }}>
+                  <Typography sx={{ fontWeight: 700, fontSize: "1rem", color: "#0f172a" }}>Visit Timeline</Typography>
+                  <Tooltip title="Refresh">
+                    <IconButton size="small" onClick={handleRefresh}
+                      sx={{ color: "#94a3b8", "&:hover": { color: PRIMARY, bgcolor: alpha(PRIMARY, 0.06) } }}>
+                      <Refresh sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  </Tooltip>
                 </Box>
-              ) : visibleVisits.length === 0 ? (
-                <Box sx={{ flex: 1, display: "flex", flexDirection: "column", p: 3 }}>
-                  {punchInLocation?.time ? (
-                    <>
-                  <Box sx={{ display: "flex", gap: 2 }}>
-  <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-    <Box sx={{
-      width: 40, height: 40, borderRadius: "50%", bgcolor: SUCCESS,
-      display: "flex", alignItems: "center", justifyContent: "center",
-      boxShadow: `0 2px 8px ${alpha(SUCCESS, 0.3)}`,
-      position: "relative", overflow: "hidden",
-    }}>
-      <MyLocation sx={{ fontSize: 18, color: "#fff", position: "static", m: 0 }} />
-    </Box>
-  </Box>
 
-  <Box sx={{ flex: 1, minWidth: 0, pt: 0.5, pb: 0.5 }}>
-    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
-      <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched In</Typography>
-      {punchInLocation.time && <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchInLocation.time)}</Typography>}
-    </Box>
-    {timelineBatteryInfo.percentage !== null && (
-      <Box sx={{ mb: 0.8 }}>
-        <Chip size="small" label={`Punch-in ${timelineBatteryInfo.percentage}%${timelineBatteryInfo.isCharging ? " - Charging" : ""}`}
-          sx={{ bgcolor: timelineBatteryChip.bg, color: timelineBatteryChip.color, fontWeight: 700, border: `1px solid ${timelineBatteryChip.border}`, height: 24 }} />
-      </Box>
-    )}
-    <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4 }}>
-      <LocationOn sx={{ fontSize: 12, color: PRIMARY, mt: "2px", flexShrink: 0 }} />
-      <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-        {formatPunchAddress(punchInLocation)}
-      </Typography>
-    </Box>
-    {/* renderPunchPhoto REMOVED from here */}
-  </Box>
+                {!loading && displayDistanceKm >= 0.005 && (
+                  <Chip
+                    icon={<Route sx={{ fontSize: "13px !important" }} />}
+                    label={`${displayDistanceKm.toFixed(2)} km  distance`}
+                    size="small"
+                    sx={{ mb: 0.75, bgcolor: alpha(PRIMARY, 0.08), color: PRIMARY, fontWeight: 700, fontSize: "0.7rem", height: 22, "& .MuiChip-icon": { color: PRIMARY } }}
+                  />
+                )}
 
-  {renderPunchPhoto(punchInLocation, "Punch In photo")}
-</Box>
-                   {hasPunchedOut && punchOutLocation?.time && (
-  <Box sx={{ display: "flex", gap: 2, mt: 2 }}>
-    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-      <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: WARNING, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 0 4px ${alpha(WARNING, 0.2)}` }}>
-        <MyLocation sx={{ fontSize: 18, color: "#fff" }} />
-      </Box>
-    </Box>
+                {updatedLabel && (
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.4 }}>
+                    <AccessTime sx={{ fontSize: 12, color: "#94a3b8" }} />
+                    <Typography sx={{ fontSize: "0.7rem", color: "#94a3b8" }}>Updated {updatedLabel}</Typography>
+                  </Box>
+                )}
+              </Box>
 
-    <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
-        <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched Out</Typography>
-        <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchOutLocation.time)}</Typography>
-      </Box>
-      {punchOutBatteryInfo.percentage !== null && (
-        <Box sx={{ mb: 0.8 }}>
-          <Chip size="small" label={`Punch-out ${punchOutBatteryInfo.percentage}%${punchOutBatteryInfo.isCharging ? " - Charging" : ""}`}
-            sx={{ bgcolor: punchOutBatteryChip.bg, color: punchOutBatteryChip.color, fontWeight: 700, border: `1px solid ${punchOutBatteryChip.border}`, height: 24 }} />
-        </Box>
-      )}
-      {formatPunchAddress(punchOutLocation) && (
-        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4, mb: 0.5 }}>
-          <LocationOn sx={{ fontSize: 12, color: WARNING, mt: "2px", flexShrink: 0 }} />
-          <Typography sx={{ fontSize: "0.75rem", color: "#64748b", lineHeight: 1.5 }}>
-            {formatPunchAddress(punchOutLocation)}
-          </Typography>
-        </Box>
-      )}
-      <Typography sx={{ fontSize: "0.7rem", color: WARNING, fontWeight: 600 }}>Day completed</Typography>
-    </Box>
+              {/* Filter bar */}
+              <Box sx={{ px: 3, py: 1.25, borderBottom: "1px solid #f1f5f9", bgcolor: "#fafbfc", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                  <CalendarToday sx={{ fontSize: 13, color: PRIMARY }} />
 
-    {renderPunchPhoto(punchOutLocation, "Punch Out photo")}
-  </Box>
-)}
+                  <Typography sx={{ fontSize: "0.75rem", fontWeight: 600, color: PRIMARY }}>
+                    {filters.dateRange === "today" ? "Today"
+                      : filters.dateRange === "yesterday" ? "Yesterday"
+                        : filters.dateRange === "week" ? "This Week"
+                          : filters.dateRange === "month" ? "This Month"
+                            : filters.dateRange?.match(/^\d{4}-\d{2}-\d{2}$/)
+                              ? new Date(filters.dateRange).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                              : filters.dateRange}
+                  </Typography>
+
+
+                  <Typography sx={{ fontSize: "0.72rem", color: "#94a3b8" }}>
+                    · {loading ? "…" : `${visibleVisits.length} visit${visibleVisits.length !== 1 ? "s" : ""}`}
+                  </Typography>
+                </Box>
+                <Badge badgeContent={filters.statuses?.length || 0} color="primary"
+                  sx={{ "& .MuiBadge-badge": { fontSize: "0.6rem", height: 16, minWidth: 16 } }}>
+                  <Box onClick={() => setFilterOpen(true)} sx={{ display: "flex", alignItems: "center", gap: 0.5, cursor: "pointer", px: 1, py: 0.4, borderRadius: "6px", "&:hover": { bgcolor: alpha(PRIMARY, 0.06) } }}>
+                    <FilterList sx={{ fontSize: 15, color: PRIMARY }} />
+                    <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: PRIMARY }}>Filter</Typography>
+                  </Box>
+                </Badge>
+              </Box>
+
+              {/* Scrollable visits */}
+              <Box sx={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", "&::-webkit-scrollbar": { width: 4 }, "&::-webkit-scrollbar-track": { bgcolor: "#f8fafc" }, "&::-webkit-scrollbar-thumb": { bgcolor: "#e2e8f0", borderRadius: 2 } }}>
+                {loading ? (
+                  <Box sx={{ p: 3 }}>
+                    {[1, 2, 3].map(i => (
+                      <Box key={i} sx={{ display: "flex", gap: 2, mb: 3 }}>
+                        <Skeleton variant="circular" width={38} height={38} sx={{ flexShrink: 0 }} />
+                        <Box sx={{ flex: 1 }}>
+                          <Skeleton width="55%" height={20} />
+                          <Skeleton width="80%" height={14} sx={{ mt: 0.5 }} />
+                          <Skeleton width="40%" height={14} sx={{ mt: 0.5 }} />
+                          <Skeleton variant="rounded" width="100%" height={40} sx={{ mt: 1 }} />
+                        </Box>
+                      </Box>
+                    ))}
+                  </Box>
+                ) : visibleVisits.length === 0 ? (
+                  <Box sx={{ flex: 1, display: "flex", flexDirection: "column", p: 3 }}>
+                    {punchInLocation?.time ? (
+                      <>
+                        <Box sx={{ display: "flex", gap: 2 }}>
+                          <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                            <Box sx={{
+                              width: 40, height: 40, borderRadius: "50%", bgcolor: SUCCESS,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              boxShadow: `0 2px 8px ${alpha(SUCCESS, 0.3)}`,
+                              position: "relative", overflow: "hidden",
+                            }}>
+                              <MyLocation sx={{ fontSize: 18, color: "#fff", position: "static", m: 0 }} />
+                            </Box>
+                          </Box>
+
+                          <Box sx={{ flex: 1, minWidth: 0, pt: 0.5, pb: 0.5 }}>
+                            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
+                              <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched In</Typography>
+                              {punchInLocation.time && <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchInLocation.time)}</Typography>}
+                            </Box>
+                            {timelineBatteryInfo.percentage !== null && (
+                              <Box sx={{ mb: 0.8 }}>
+                                <Chip size="small" label={`Punch-in ${timelineBatteryInfo.percentage}%${timelineBatteryInfo.isCharging ? " - Charging" : ""}`}
+                                  sx={{ bgcolor: timelineBatteryChip.bg, color: timelineBatteryChip.color, fontWeight: 700, border: `1px solid ${timelineBatteryChip.border}`, height: 24 }} />
+                              </Box>
+                            )}
+                            <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4 }}>
+                              <LocationOn sx={{ fontSize: 12, color: PRIMARY, mt: "2px", flexShrink: 0 }} />
+                              <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
+                                {formatPunchAddress(punchInLocation)}
+                              </Typography>
+                            </Box>
+                            {/* renderPunchPhoto REMOVED from here */}
+                          </Box>
+
+                          {renderPunchPhoto(punchInLocation, "Punch In photo")}
+                        </Box>
+                        {signalTimelineNotice}
+                        {trackingIssueTimelineHistory}
+                        {hasPunchedOut && punchOutLocation?.time && (
+                          <Box sx={{ display: "flex", gap: 2, mt: 2 }}>
+                            <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                              <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: WARNING, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 0 4px ${alpha(WARNING, 0.2)}` }}>
+                                <MyLocation sx={{ fontSize: 18, color: "#fff" }} />
+                              </Box>
+                            </Box>
+
+                            <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
+                              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
+                                <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched Out</Typography>
+                                <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchOutLocation.time)}</Typography>
+                              </Box>
+                              {punchOutBatteryInfo.percentage !== null && (
+                                <Box sx={{ mb: 0.8 }}>
+                                  <Chip size="small" label={`Punch-out ${punchOutBatteryInfo.percentage}%${punchOutBatteryInfo.isCharging ? " - Charging" : ""}`}
+                                    sx={{ bgcolor: punchOutBatteryChip.bg, color: punchOutBatteryChip.color, fontWeight: 700, border: `1px solid ${punchOutBatteryChip.border}`, height: 24 }} />
+                                </Box>
+                              )}
+                              {formatPunchAddress(punchOutLocation) && (
+                                <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4, mb: 0.5 }}>
+                                  <LocationOn sx={{ fontSize: 12, color: WARNING, mt: "2px", flexShrink: 0 }} />
+                                  <Typography sx={{ fontSize: "0.75rem", color: "#64748b", lineHeight: 1.5 }}>
+                                    {formatPunchAddress(punchOutLocation)}
+                                  </Typography>
+                                </Box>
+                              )}
+                              <Typography sx={{ fontSize: "0.7rem", color: WARNING, fontWeight: 600 }}>Day completed</Typography>
+                            </Box>
+
+                            {renderPunchPhoto(punchOutLocation, "Punch Out photo")}
+                          </Box>
+                        )}
+                        {sortedDetectedStops.map((stop, i) => (
+                          <Box key={stop._id || `stop-empty-${i}`} sx={{ display: "flex", gap: 2, mt: 2 }}>
+                            <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                              <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: "#0ea5e9", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 0 4px ${alpha("#0ea5e9", 0.18)}` }}>
+                                <LocationOn sx={{ fontSize: 18, color: "#fff" }} />
+                              </Box>
+                            </Box>
+                            <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
+                              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
+                                <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>
+                                  Stopped {stop.dwellMinutes || 15} min
+                                </Typography>
+                                {formatStopTimeRange(stop) && (
+                                  <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{formatStopTimeRange(stop)}</Typography>
+                                )}
+                              </Box>
+                              <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
+                                {stop.address || `${Number(stop.lat).toFixed(5)}, ${Number(stop.lng).toFixed(5)}`}
+                              </Typography>
+                              <Typography sx={{ fontSize: "0.7rem", color: "#0369a1", fontWeight: 700, mt: 0.5 }}>Auto-detected stop</Typography>
+                            </Box>
+                          </Box>
+                        ))}
+                      </>
+                    ) : (
+                      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, minHeight: 200 }}>
+                        <Box sx={{ width: 48, height: 48, borderRadius: "50%", bgcolor: "#f1f5f9", display: "flex", alignItems: "center", justifyContent: "center", mb: 1.5 }}>
+                          <MyLocation sx={{ fontSize: 22, color: "#cbd5e1" }} />
+                        </Box>
+                        <Typography sx={{ fontWeight: 600, color: "#94a3b8", fontSize: "0.88rem", mb: 0.4 }}>Not Punched In</Typography>
+                        <Typography sx={{ color: "#cbd5e1", fontSize: "0.75rem", textAlign: "center" }}>Punch in to start tracking visits</Typography>
+                      </Box>
+                    )}
+                  </Box>
+                ) : (
+                  <Box sx={{ p: 3 }}>
+
+                    {/* ── Punch In header ── */}
+                    {punchInLocation?.time && (
+                      <Box sx={{ mb: 0 }}>
+                        <Box sx={{ display: "flex", gap: 2 }}>
+                          <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
+                            <Box sx={{
+                              width: 40, height: 40, borderRadius: "50%", bgcolor: SUCCESS, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 2px 8px ${alpha(SUCCESS, 0.3)}`, position: "relative",   // contain any inherited absolute positioning
+                              overflow: "hidden",
+                            }}>
+                              <MyLocation sx={{ fontSize: 18, color: "#fff", position: "static", m: 0, }} />
+                            </Box>
+                          </Box>
+                          <Box sx={{ flex: 1, minWidth: 0, pt: 0.5, pb: 0.5 }}>
+                            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
+                              <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched In</Typography>
+                              {punchInLocation.time && <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchInLocation.time)}</Typography>}
+                            </Box>
+                            {timelineBatteryInfo.percentage !== null && (
+                              <Box sx={{ mb: 0.8 }}>
+                                <Chip
+                                  size="small"
+                                  label={`Punch-in ${timelineBatteryInfo.percentage}%${timelineBatteryInfo.isCharging ? " - Charging" : ""}`}
+                                  sx={{ bgcolor: timelineBatteryChip.bg, color: timelineBatteryChip.color, fontWeight: 700, border: `1px solid ${timelineBatteryChip.border}`, height: 24 }}
+                                />
+                              </Box>
+                            )}
+                            <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4 }}>
+                              <LocationOn sx={{ fontSize: 12, color: PRIMARY, mt: "2px", flexShrink: 0 }} />
+                              <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
+                                {formatPunchAddress(punchInLocation)}
+                              </Typography>
+                            </Box>
+                            {renderPunchPhoto(punchInLocation, "Punch In photo")}
+                          </Box>
+                        </Box>
+
+                        {signalTimelineNotice}
+                        {trackingIssueTimelineHistory}
+
+                        {/* Route connector from punch-in to first visit */}
+                        {sortedVisits.length > 0 && sortedVisits[0].distanceFromPreviousKm > 0 && (
+                          <RouteConnector visit={sortedVisits[0]} />
+                        )}
+                      </Box>
+                    )}
+
+                    {/* ── Visit cards with route connectors between them ── */}
+                    {sortedVisits.map((v, i) => (
+                      <Box key={v._id || i}>
+                        <VisitCard
+                          visit={v}
+                          index={i}
+                          isLast={i === sortedVisits.length - 1 && !hasPunchedOut}
+                          fixedBatteryInfo={timelineBatteryInfo}
+                          fixedBatteryChip={timelineBatteryChip}
+                        />
+                        {/* Route connector AFTER this visit, pointing to next visit */}
+                        {i < sortedVisits.length - 1 && sortedVisits[i + 1]?.distanceFromPreviousKm > 0 && (
+                          <RouteConnector visit={sortedVisits[i + 1]} />
+                        )}
+                      </Box>
+                    ))}
+
+                    {/* ── Punch Out footer ── */}
                     {sortedDetectedStops.map((stop, i) => (
-                      <Box key={stop._id || `stop-empty-${i}`} sx={{ display: "flex", gap: 2, mt: 2 }}>
+                      <Box key={stop._id || `stop-${i}`} sx={{ display: "flex", gap: 2, my: 2 }}>
                         <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                          <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: "#0ea5e9", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 0 0 4px ${alpha("#0ea5e9", 0.18)}` }}>
+                          <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: "#0ea5e9", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 2px 8px ${alpha("#0ea5e9", 0.3)}` }}>
                             <LocationOn sx={{ fontSize: 18, color: "#fff" }} />
                           </Box>
                         </Box>
@@ -1901,209 +2525,113 @@ const targetUserId = userId || authUser?._id || authUser?.id || authUser?.userId
                               Stopped {stop.dwellMinutes || 15} min
                             </Typography>
                             {formatStopTimeRange(stop) && (
-                              <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{formatStopTimeRange(stop)}</Typography>
+                              <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>
+                                {formatStopTimeRange(stop)}
+                              </Typography>
                             )}
                           </Box>
-                          <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-                            {stop.address || `${Number(stop.lat).toFixed(5)}, ${Number(stop.lng).toFixed(5)}`}
-                          </Typography>
-                          <Typography sx={{ fontSize: "0.7rem", color: "#0369a1", fontWeight: 700, mt: 0.5 }}>Auto-detected stop</Typography>
+                          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4, mb: 0.5 }}>
+                            <LocationOn sx={{ fontSize: 12, color: "#0ea5e9", mt: "2px", flexShrink: 0 }} />
+                            <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
+                              {stop.address || `${Number(stop.lat).toFixed(5)}, ${Number(stop.lng).toFixed(5)}`}
+                            </Typography>
+                          </Box>
+                          <Chip
+                            size="small"
+                            label="Auto-detected stop"
+                            sx={{ height: 22, bgcolor: alpha("#0ea5e9", 0.1), color: "#0369a1", border: `1px solid ${alpha("#0ea5e9", 0.22)}`, fontWeight: 700 }}
+                          />
                         </Box>
                       </Box>
                     ))}
-                    </>
-                  ) : (
-                    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, minHeight: 200 }}>
-                      <Box sx={{ width: 48, height: 48, borderRadius: "50%", bgcolor: "#f1f5f9", display: "flex", alignItems: "center", justifyContent: "center", mb: 1.5 }}>
-                        <MyLocation sx={{ fontSize: 22, color: "#cbd5e1" }} />
-                      </Box>
-                      <Typography sx={{ fontWeight: 600, color: "#94a3b8", fontSize: "0.88rem", mb: 0.4 }}>Not Punched In</Typography>
-                      <Typography sx={{ color: "#cbd5e1", fontSize: "0.75rem", textAlign: "center" }}>Punch in to start tracking visits</Typography>
-                    </Box>
-                  )}
-                </Box>
-              ) : (
-                <Box sx={{ p: 3 }}>
 
-                  {/* ── Punch In header ── */}
-                  {punchInLocation?.time && (
-                    <Box sx={{ mb: 0 }}>
-                      <Box sx={{ display: "flex", gap: 2 }}>
+                    {hasPunchedOut && punchOutLocation?.time && (
+                      <Box sx={{ display: "flex", gap: 2, mt: 0 }}>
                         <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                          <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: SUCCESS, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 2px 8px ${alpha(SUCCESS, 0.3)}`, position: "relative",   // contain any inherited absolute positioning
-  overflow: "hidden",  }}>
-                            <MyLocation sx={{ fontSize: 18, color: "#fff", position: "static", m: 0,}} />
+                          <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: WARNING, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 2px 8px ${alpha(WARNING, 0.3)}` }}>
+                            <MyLocation sx={{ fontSize: 18, color: "#fff" }} />
                           </Box>
                         </Box>
-                        <Box sx={{ flex: 1, minWidth: 0, pt: 0.5, pb: 0.5 }}>
+                        <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
                           <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
-                            <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched In</Typography>
-                            {punchInLocation.time && <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchInLocation.time)}</Typography>}
+                            <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched Out</Typography>
+                            <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchOutLocation.time)}</Typography>
                           </Box>
-                          {timelineBatteryInfo.percentage !== null && (
+                          {punchOutBatteryInfo.percentage !== null && (
                             <Box sx={{ mb: 0.8 }}>
                               <Chip
                                 size="small"
-                                label={`Punch-in ${timelineBatteryInfo.percentage}%${timelineBatteryInfo.isCharging ? " - Charging" : ""}`}
-                                sx={{ bgcolor: timelineBatteryChip.bg, color: timelineBatteryChip.color, fontWeight: 700, border: `1px solid ${timelineBatteryChip.border}`, height: 24 }}
+                                label={`Punch-out ${punchOutBatteryInfo.percentage}%${punchOutBatteryInfo.isCharging ? " - Charging" : ""}`}
+                                sx={{ bgcolor: punchOutBatteryChip.bg, color: punchOutBatteryChip.color, fontWeight: 700, border: `1px solid ${punchOutBatteryChip.border}`, height: 24 }}
                               />
                             </Box>
                           )}
-                          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4 }}>
-                            <LocationOn sx={{ fontSize: 12, color: PRIMARY, mt: "2px", flexShrink: 0 }} />
-                            <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-                              {formatPunchAddress(punchInLocation)}
-                            </Typography>
-                          </Box>
-                          {renderPunchPhoto(punchInLocation, "Punch In photo")}
-                        </Box>
-                      </Box>
-
-                      {/* Route connector from punch-in to first visit */}
-                      {sortedVisits.length > 0 && sortedVisits[0].distanceFromPreviousKm > 0 && (
-                        <RouteConnector visit={sortedVisits[0]} />
-                      )}
-                    </Box>
-                  )}
-
-                  {/* ── Visit cards with route connectors between them ── */}
-                  {sortedVisits.map((v, i) => (
-                    <Box key={v._id || i}>
-                      <VisitCard
-                        visit={v}
-                        index={i}
-                        isLast={i === sortedVisits.length - 1 && !hasPunchedOut}
-                        fixedBatteryInfo={timelineBatteryInfo}
-                        fixedBatteryChip={timelineBatteryChip}
-                      />
-                      {/* Route connector AFTER this visit, pointing to next visit */}
-                      {i < sortedVisits.length - 1 && sortedVisits[i + 1]?.distanceFromPreviousKm > 0 && (
-                        <RouteConnector visit={sortedVisits[i + 1]} />
-                      )}
-                    </Box>
-                  ))}
-
-                  {/* ── Punch Out footer ── */}
-                  {sortedDetectedStops.map((stop, i) => (
-                    <Box key={stop._id || `stop-${i}`} sx={{ display: "flex", gap: 2, my: 2 }}>
-                      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                        <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: "#0ea5e9", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 2px 8px ${alpha("#0ea5e9", 0.3)}` }}>
-                          <LocationOn sx={{ fontSize: 18, color: "#fff" }} />
-                        </Box>
-                      </Box>
-                      <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
-                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
-                          <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>
-                            Stopped {stop.dwellMinutes || 15} min
-                          </Typography>
-                          {formatStopTimeRange(stop) && (
-                            <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>
-                              {formatStopTimeRange(stop)}
-                            </Typography>
+                          {formatPunchAddress(punchOutLocation) && (
+                            <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4 }}>
+                              <LocationOn sx={{ fontSize: 12, color: WARNING, mt: "2px", flexShrink: 0 }} />
+                              <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
+                                {formatPunchAddress(punchOutLocation)}
+                              </Typography>
+                            </Box>
                           )}
+                          {renderPunchPhoto(punchOutLocation, "Punch Out photo")}
                         </Box>
-                        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4, mb: 0.5 }}>
-                          <LocationOn sx={{ fontSize: 12, color: "#0ea5e9", mt: "2px", flexShrink: 0 }} />
-                          <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-                            {stop.address || `${Number(stop.lat).toFixed(5)}, ${Number(stop.lng).toFixed(5)}`}
-                          </Typography>
-                        </Box>
-                        <Chip
-                          size="small"
-                          label="Auto-detected stop"
-                          sx={{ height: 22, bgcolor: alpha("#0ea5e9", 0.1), color: "#0369a1", border: `1px solid ${alpha("#0ea5e9", 0.22)}`, fontWeight: 700 }}
-                        />
                       </Box>
-                    </Box>
-                  ))}
+                    )}
+                  </Box>
+                )}
+              </Box>
 
-                  {hasPunchedOut && punchOutLocation?.time && (
-                    <Box sx={{ display: "flex", gap: 2, mt: 0 }}>
-                      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
-                        <Box sx={{ width: 40, height: 40, borderRadius: "50%", bgcolor: WARNING, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 2px 8px ${alpha(WARNING, 0.3)}` }}>
-                          <MyLocation sx={{ fontSize: 18, color: "#fff" }} />
-                        </Box>
-                      </Box>
-                      <Box sx={{ flex: 1, minWidth: 0, pt: 0.5 }}>
-                        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.4 }}>
-                          <Typography sx={{ fontWeight: 700, color: "#0f172a", fontSize: "0.88rem" }}>Punched Out</Typography>
-                          <Typography sx={{ fontSize: "0.72rem", fontWeight: 600, color: "#94a3b8" }}>{fmt(punchOutLocation.time)}</Typography>
-                        </Box>
-                        {punchOutBatteryInfo.percentage !== null && (
-                          <Box sx={{ mb: 0.8 }}>
-                            <Chip
-                              size="small"
-                              label={`Punch-out ${punchOutBatteryInfo.percentage}%${punchOutBatteryInfo.isCharging ? " - Charging" : ""}`}
-                              sx={{ bgcolor: punchOutBatteryChip.bg, color: punchOutBatteryChip.color, fontWeight: 700, border: `1px solid ${punchOutBatteryChip.border}`, height: 24 }}
-                            />
-                          </Box>
-                        )}
-                        {formatPunchAddress(punchOutLocation) && (
-                          <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4 }}>
-                            <LocationOn sx={{ fontSize: 12, color: WARNING, mt: "2px", flexShrink: 0 }} />
-                            <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-                              {formatPunchAddress(punchOutLocation)}
-                            </Typography>
-                          </Box>
-                        )}
-                        {renderPunchPhoto(punchOutLocation, "Punch Out photo")}
-                      </Box>
-                    </Box>
-                  )}
+              {/* Load more */}
+              {(hasMore || loadingMore) && (
+                <Box sx={{ px: 3, py: 2, borderTop: "1px solid #f1f5f9", textAlign: "center" }}>
+                  <Button size="small" disabled={loadingMore}
+                    startIcon={loadingMore ? <CircularProgress size={12} /> : null}
+                    onClick={() => { const n = page + 1; setPage(n); fetchVisits(n, true); }}
+                    sx={{ color: PRIMARY, fontWeight: 600, fontSize: "0.78rem", textTransform: "none" }}>
+                    {loadingMore ? "Loading…" : "Load earlier visits"}
+                  </Button>
                 </Box>
               )}
             </Box>
-
-            {/* Load more */}
-            {(hasMore || loadingMore) && (
-              <Box sx={{ px: 3, py: 2, borderTop: "1px solid #f1f5f9", textAlign: "center" }}>
-                <Button size="small" disabled={loadingMore}
-                  startIcon={loadingMore ? <CircularProgress size={12} /> : null}
-                  onClick={() => { const n = page + 1; setPage(n); fetchVisits(n, true); }}
-                  sx={{ color: PRIMARY, fontWeight: 600, fontSize: "0.78rem", textTransform: "none" }}>
-                  {loadingMore ? "Loading…" : "Load earlier visits"}
-                </Button>
-              </Box>
-            )}
           </Box>
         </Box>
       </Box>
-    </Box>
-    {previewImage && (
-      <Box
-        onClick={() => setPreviewImage(null)}
-        sx={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 2000,
-          bgcolor: "rgba(15,23,42,0.92)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          p: 2,
-        }}
-      >
-        <IconButton
-          onClick={() => setPreviewImage(null)}
-          sx={{ position: "absolute", top: 16, right: 16, color: "#fff", bgcolor: "rgba(255,255,255,0.12)" }}
-        >
-          <Close />
-        </IconButton>
+      {previewImage && (
         <Box
-          component="img"
-          src={previewImage.url}
-          alt={previewImage.label}
-          onClick={(event) => event.stopPropagation()}
+          onClick={() => setPreviewImage(null)}
           sx={{
-            maxWidth: "96vw",
-            maxHeight: "92vh",
-            objectFit: "contain",
-            borderRadius: "10px",
-            boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
+            position: "fixed",
+            inset: 0,
+            zIndex: 2000,
+            bgcolor: "rgba(15,23,42,0.92)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            p: 2,
           }}
-        />
-      </Box>
-    )}
+        >
+          <IconButton
+            onClick={() => setPreviewImage(null)}
+            sx={{ position: "absolute", top: 16, right: 16, color: "#fff", bgcolor: "rgba(255,255,255,0.12)" }}
+          >
+            <Close />
+          </IconButton>
+          <Box
+            component="img"
+            src={previewImage.url}
+            alt={previewImage.label}
+            onClick={(event) => event.stopPropagation()}
+            sx={{
+              maxWidth: "96vw",
+              maxHeight: "92vh",
+              objectFit: "contain",
+              borderRadius: "10px",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
+            }}
+          />
+        </Box>
+      )}
     </>
   );
 }

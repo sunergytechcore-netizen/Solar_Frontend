@@ -21,9 +21,83 @@ import {
 } from "./Locationtracker";
 import { useSocket } from "./Usesocket.js";
 import { toast } from "../components/useToast.jsx";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
+  iconUrl:       "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
+  shadowUrl:     "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
+});
+
+if (L && L.DomUtil && !L.DomUtil._getSizedParentNodePatched) {
+  L.DomUtil._getSizedParentNodePatched = true;
+  const origGetSizedParentNode = L.DomUtil.getSizedParentNode;
+  L.DomUtil.getSizedParentNode = function (element) {
+    if (!element || !element.parentElement) {
+      return document.body;
+    }
+    try {
+      return origGetSizedParentNode(element);
+    } catch (e) {
+      return document.body;
+    }
+  };
+}
 
 const API  = "https://solar-backend-2-r6k9.onrender.com";
 const GKEY = "AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0";
+
+let googleMapsPromise = null;
+
+function loadGoogleMapsScript(apiKey = GKEY) {
+  if (window.google?.maps?.Map) {
+    return Promise.resolve(window.google.maps);
+  }
+  if (googleMapsPromise) {
+    return googleMapsPromise;
+  }
+
+  googleMapsPromise = new Promise((resolve, reject) => {
+    const existingScript = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
+    if (existingScript) {
+      const checkInterval = setInterval(() => {
+        if (window.google?.maps?.Map) {
+          clearInterval(checkInterval);
+          resolve(window.google.maps);
+        }
+      }, 100);
+      setTimeout(() => {
+        clearInterval(checkInterval);
+        if (window.google?.maps?.Map) resolve(window.google.maps);
+        else reject(new Error("Google Maps script load timeout"));
+      }, 10000);
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,geometry,drawing`;
+    script.async = true;
+    script.defer = true;
+
+    script.onload = () => {
+      if (window.google?.maps?.Map) {
+        resolve(window.google.maps);
+      } else {
+        reject(new Error("Google Maps API loaded but window.google.maps.Map is missing"));
+      }
+    };
+
+    script.onerror = () => {
+      reject(new Error("Failed to load Google Maps script"));
+    };
+
+    document.head.appendChild(script);
+  });
+
+  return googleMapsPromise;
+}
 
 const MIN_MOVE_METRES = 12;
 const SNAP_TO_ROADS_MAX_POINTS = 100;
@@ -396,17 +470,88 @@ function resolvePunchInMarkerPosition(punchInLocation, trailPoints = []) {
 }
 
 let gmapsPromise = null;
-function loadGoogleMaps() {
-  if (window.google?.maps) return Promise.resolve();
-  if (gmapsPromise) return gmapsPromise;
+function loadGoogleMaps(retries = 2) {
+  if (window.google?.maps?.Map) {
+    return Promise.resolve();
+  }
+  if (gmapsPromise) {
+    return gmapsPromise;
+  }
+
   gmapsPromise = new Promise((resolve, reject) => {
-    const s   = document.createElement("script");
-    s.src     = `https://maps.googleapis.com/maps/api/js?key=${GKEY}`;
-    s.async   = true;
-    s.onload  = resolve;
-    s.onerror = () => reject(new Error("Google Maps failed to load. Check your API key."));
-    document.head.appendChild(s);
+    const isReady = () => Boolean(window.google?.maps?.Map);
+    if (isReady()) {
+      resolve();
+      return;
+    }
+
+    const scriptId = "google-maps-js-sdk";
+    let script = document.getElementById(scriptId);
+
+    const checkReadyInterval = setInterval(() => {
+      if (isReady()) {
+        clearInterval(checkReadyInterval);
+        clearTimeout(timeoutId);
+        resolve();
+      }
+    }, 150);
+
+    const timeoutId = setTimeout(() => {
+      clearInterval(checkReadyInterval);
+      if (isReady()) {
+        resolve();
+      } else {
+        gmapsPromise = null;
+        reject(new Error("Google Maps script load timed out. Check your internet connection or API key."));
+      }
+    }, 12000);
+
+    const onScriptLoaded = () => {
+      const waitMap = setInterval(() => {
+        if (isReady()) {
+          clearInterval(waitMap);
+          clearTimeout(timeoutId);
+          clearInterval(checkReadyInterval);
+          resolve();
+        }
+      }, 50);
+      setTimeout(() => {
+        clearInterval(waitMap);
+        if (isReady()) resolve();
+      }, 3000);
+    };
+
+    const onScriptError = () => {
+      clearTimeout(timeoutId);
+      clearInterval(checkReadyInterval);
+      if (script && script.parentNode) {
+        script.parentNode.removeChild(script);
+      }
+      gmapsPromise = null;
+      if (retries > 0) {
+        console.warn(`[Google Maps] Load error. Retrying... (${retries} attempts left)`);
+        setTimeout(() => {
+          loadGoogleMaps(retries - 1).then(resolve).catch(reject);
+        }, 1500);
+      } else {
+        reject(new Error("Failed to load Google Maps script. Check network or firewall/VPN settings."));
+      }
+    };
+
+    if (script) {
+      script.addEventListener("load", onScriptLoaded, { once: true });
+      script.addEventListener("error", onScriptError, { once: true });
+    } else {
+      script = document.createElement("script");
+      script.id = scriptId;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${GKEY}`;
+      script.async = true;
+      script.onload = onScriptLoaded;
+      script.onerror = onScriptError;
+      document.head.appendChild(script);
+    }
   });
+
   return gmapsPromise;
 }
 
@@ -454,7 +599,57 @@ export default function LiveTrackingMap({
 const visitMkRef = useRef([]);
   const userAdjustedViewportRef = useRef(false);
   const suppressViewportEventsRef = useRef(false);
+  const leafletMapRef = useRef(null);
+  const leafletPolyRef = useRef({ main: null });
+  const leafletStartMkRef = useRef(null);
+  const leafletLiveMkRef = useRef(null);
+  const leafletVisitMkRef = useRef([]);
+
   const [mapLoaded,  setMapLoaded]  = useState(false);
+  const [mapError,   setMapError]   = useState(null);
+  const [mapProvider, setMapProvider] = useState("google");
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const mapOuterContainerRef = useRef(null);
+
+  const toggleFullScreen = useCallback(() => {
+    const el = mapOuterContainerRef.current;
+    if (!el) return;
+
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (el.requestFullscreen) {
+        el.requestFullscreen();
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else if (el.msRequestFullscreen) {
+        el.msRequestFullscreen();
+      }
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleFSChange = () => {
+      const isFS = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      setIsFullScreen(isFS);
+      setTimeout(() => {
+        if (gMapRef.current && window.google?.maps?.event) {
+          window.google.maps.event.trigger(gMapRef.current, "resize");
+        }
+      }, 150);
+    };
+
+    document.addEventListener("fullscreenchange", handleFSChange);
+    document.addEventListener("webkitfullscreenchange", handleFSChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFSChange);
+      document.removeEventListener("webkitfullscreenchange", handleFSChange);
+    };
+  }, []);
   const [accuracy,   setAccuracy]   = useState(null);
   const [sockAck,    setSockAck]    = useState(null);
   const [totalKm,    setTotalKm]    = useState(0);
@@ -603,9 +798,6 @@ const visitMkRef = useRef([]);
   }, []);
 
   const getResolvedCurrentLocationPoint = useCallback((includeMarker = false) => {
-    const currentStopPoint = getLocationPoint(currentLocationPointRef.current);
-    if (currentStopPoint) return currentStopPoint;
-
     const markerPosition = liveMkRef.current?.getPosition?.();
     const markerPoint = includeMarker && markerPosition
       ? { lat: markerPosition.lat(), lng: markerPosition.lng() }
@@ -751,18 +943,18 @@ const visitMkRef = useRef([]);
     if (liveMkRef.current) {
       animateLiveMarkerTo(pos);
     } else {
+      const liveIconSvg = `<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg"><circle cx="20" cy="20" r="16" fill="rgba(37,99,235,0.25)"/><circle cx="20" cy="20" r="11" fill="rgba(37,99,235,0.45)"/><circle cx="20" cy="20" r="7" fill="#2563eb" stroke="#ffffff" stroke-width="2.5"/><circle cx="20" cy="20" r="2.5" fill="#ffffff"/></svg>`;
+
       liveMkRef.current = new G.Marker({
         position: pos,
         map: gMapRef.current,
         title: "Current Position",
-        zIndex: 20,
+        zIndex: 2000,
         icon: {
-          path: G.SymbolPath.CIRCLE,
-          scale: 10,
-          fillColor: "#ef4444",
-          fillOpacity: 1,
-          strokeColor: "rgba(239,68,68,0.4)",
-          strokeWeight: 12,
+          url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(liveIconSvg)}`,
+          size: new G.Size(40, 40),
+          scaledSize: new G.Size(40, 40),
+          anchor: new G.Point(20, 20),
         },
       });
     }
@@ -793,25 +985,80 @@ const visitMkRef = useRef([]);
   useEffect(() => {
     punchInLocationRef.current = punchInLocation;
   }, [punchInLocation]);
-
   useEffect(() => {
     punchOutLocationRef.current = punchOutLocation;
   }, [punchOutLocation]);
 
   useEffect(() => {
     currentLocationPointRef.current = currentLocationPoint;
-    if (isLive) syncLiveMarker(currentLocationPoint);
-  }, [currentLocationPoint, isLive, syncLiveMarker]);
+    const resolved = getResolvedCurrentLocationPoint(true);
+    if (isLive) syncLiveMarker(resolved || currentLocationPoint);
+  }, [currentLocationPoint, isLive, syncLiveMarker, getResolvedCurrentLocationPoint]);
 
   useEffect(() => {
     routeModeRef.current = routeMode;
   }, [routeMode]);
 
-  // ── Init Google Map ─────────────────────────────────────────────────────────
   useEffect(() => {
-    loadGoogleMaps()
-      .then(() => {
-        if (!mapDivRef.current || gMapRef.current) return;
+    return () => {
+      if (leafletMapRef.current) {
+        try {
+          leafletMapRef.current.remove();
+        } catch (e) {}
+        leafletMapRef.current = null;
+      }
+    };
+  }, []);
+
+  // ── Init Maps (Google Maps with OpenStreetMap Leaflet Fallback) ─────────────
+  const initLeafletMap = useCallback(() => {
+    const container = mapDivRef.current;
+    if (!container || !container.parentElement) return;
+
+    if (leafletMapRef.current) {
+      setMapLoaded(true);
+      setMapProvider("leaflet");
+      return;
+    }
+
+    if (container._leaflet_id) {
+      container._leaflet_id = null;
+    }
+
+    try {
+      const map = L.map(container, {
+        center: [20.2961, 85.8245],
+        zoom: 13,
+        zoomControl: true,
+      });
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "© OpenStreetMap contributors",
+      }).addTo(map);
+
+      leafletMapRef.current = map;
+      setMapLoaded(true);
+      setMapProvider("leaflet");
+
+      setTimeout(() => {
+        if (leafletMapRef.current && container.parentElement) {
+          leafletMapRef.current.invalidateSize();
+        }
+      }, 200);
+    } catch (e) {
+      console.warn("[Leaflet] Init error handled:", e?.message || e);
+      setMapLoaded(true);
+      setMapProvider("leaflet");
+    }
+  }, []);
+
+  const initMap = useCallback(() => {
+    setMapError(null);
+
+    const tryCreateMap = () => {
+      if (!mapDivRef.current) return false;
+      if (!gMapRef.current && window.google?.maps?.Map) {
         gMapRef.current = new window.google.maps.Map(mapDivRef.current, {
           center:            { lat: 20.2961, lng: 85.8245 },
           zoom:              13,
@@ -820,6 +1067,7 @@ const visitMkRef = useRef([]);
           streetViewControl: false,
           mapTypeControl:    true,
           fullscreenControl: false,
+          gestureHandling:   "cooperative",
           styles: [{
             featureType: "poi",
             elementType: "labels",
@@ -839,10 +1087,53 @@ const visitMkRef = useRef([]);
             }
           }, 140);
         });
+
+        setTimeout(() => {
+          if (gMapRef.current && window.google?.maps?.event) {
+            window.google.maps.event.trigger(gMapRef.current, "resize");
+          }
+        }, 100);
+      }
+      if (gMapRef.current) {
         setMapLoaded(true);
+        setMapProvider("google");
+        return true;
+      }
+      return false;
+    };
+
+    if (window.google?.maps?.Map) {
+      if (tryCreateMap()) return;
+    }
+
+    let fallbackTimer = setTimeout(() => {
+      if (!gMapRef.current) {
+        console.warn("[Map] Google Maps delayed. Initializing OpenStreetMap fallback.");
+        initLeafletMap();
+      }
+    }, 3000);
+
+    loadGoogleMapsScript(GKEY)
+      .then(() => {
+        clearTimeout(fallbackTimer);
+        if (!tryCreateMap()) {
+          setTimeout(() => {
+            if (!tryCreateMap()) {
+              initLeafletMap();
+            }
+          }, 200);
+        }
       })
-      .catch((err) => toast.error(err.message, { title: "Map Failed to Load" }));
-  }, []);
+      .catch((err) => {
+        clearTimeout(fallbackTimer);
+        console.warn("[Map] Google Maps load failed. Using OpenStreetMap fallback:", err.message);
+        initLeafletMap();
+      });
+  }, [initLeafletMap]);
+
+  useEffect(() => {
+    initMap();
+  }, [initMap]);
 
   // ── Place punch-in marker ───────────────────────────────────────────────────
   useEffect(() => {
@@ -851,7 +1142,31 @@ const visitMkRef = useRef([]);
 
  // ── Draw visit markers ──────────────────────────────────────────────────────
 useEffect(() => {
-  if (!mapLoaded || !window.google?.maps) return;
+  if (!mapLoaded) return;
+
+  if (leafletMapRef.current) {
+    leafletVisitMkRef.current.forEach((m) => leafletMapRef.current.removeLayer(m));
+    leafletVisitMkRef.current = [];
+
+    visits.forEach((v, i) => {
+      const lat = Number(v.coordinates?.lat ?? v.location?.lat ?? v.lat);
+      const lng = Number(v.coordinates?.lng ?? v.location?.lng ?? v.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      const fillColor = v.status === "InProgress" ? "#22c55e" : "#4569ea";
+      const marker = L.circleMarker([lat, lng], {
+        radius: 9,
+        fillColor,
+        fillOpacity: 1,
+        color: "#ffffff",
+        weight: 3,
+      }).addTo(leafletMapRef.current).bindPopup(`<b>${v.locationName || `Stop ${i + 1}`}</b>`);
+
+      leafletVisitMkRef.current.push(marker);
+    });
+  }
+
+  if (!window.google?.maps || !gMapRef.current) return;
   const G   = window.google.maps;
   const map = gMapRef.current;
 
@@ -1317,24 +1632,24 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 }
 
   function getLineStyle(mode) {
-  if (mode === ROUTE_MODE_RAW) {
-    return {
-      casingColor: "#ffffff",
-      casingWeight: 8,
-        mainColor: "#ef4444",
+    if (mode === ROUTE_MODE_RAW) {
+      return {
+        casingColor: "#ffffff",
+        casingWeight: 8,
+        mainColor: "#4f46e5",
         mainWeight: 4,
         mainOpacity: 0.9,
       };
     }
 
-  return {
-    casingColor: "#ffffff",
-    casingWeight: 9,
-    mainColor: "#e74c3c",
-    mainWeight: 5,
-    mainOpacity: 0.96,
-  };
-}
+    return {
+      casingColor: "#ffffff",
+      casingWeight: 8,
+      mainColor: "#2563eb",
+      mainWeight: 5,
+      mainOpacity: 0.95,
+    };
+  }
 
   function clearHeatmapRoute() {
     heatmapRouteRef.current.casings.forEach((line) => line.setMap(null));
@@ -1503,70 +1818,29 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 
     const G = window.google.maps;
     const map = gMapRef.current;
-    const runs = buildContinuousHeatmapRuns(path);
-    if (!runs.length) return;
 
-    const maxCount = Math.max(...runs.map((run) => run.count));
-    const style = getHeatmapZoomStyle();
-
-    runs.forEach((run) => {
-      const countRatio = maxCount <= 1 ? 0 : (run.count - 1) / (maxCount - 1);
-      const mainWeight = Math.round((4 + countRatio * 9) * style.lineFactor);
-      const casingWeight = mainWeight + Math.round(5 * style.lineFactor);
-      const color = getHeatmapColor(run.count, maxCount);
-
-      const casing = new G.Polyline({
-        path: run.path,
-        geodesic: true,
-        strokeColor: "#ffffff",
-        strokeOpacity: 0.9,
-        strokeWeight: casingWeight,
-        map,
-        zIndex: 1000,
-      });
-      const line = new G.Polyline({
-        path: run.path,
-        geodesic: true,
-        strokeColor: color,
-        strokeOpacity: Math.min(0.96, 0.7 + countRatio * 0.22),
-        strokeWeight: mainWeight,
-        map,
-        zIndex: 1001 + Math.min(20, run.count),
-      });
-      heatmapRouteRef.current.casings.push(casing);
-      heatmapRouteRef.current.lines.push(line);
+    const casing = new G.Polyline({
+      path,
+      geodesic: true,
+      strokeColor: "#ffffff",
+      strokeOpacity: 0.95,
+      strokeWeight: 8,
+      map,
+      zIndex: 1000,
     });
 
-    const labelCandidates = runs
-      .filter((run) => run.count > 1 && run.totalDistance >= 35)
-      .sort((a, b) => (b.count - a.count) || (b.totalDistance - a.totalDistance));
-    const placed = [];
+    const line = new G.Polyline({
+      path,
+      geodesic: true,
+      strokeColor: "#2563eb",
+      strokeOpacity: 0.95,
+      strokeWeight: 5,
+      map,
+      zIndex: 1001,
+    });
 
-    for (const run of labelCandidates) {
-      if (heatmapRouteRef.current.labels.length >= style.maxLabels) break;
-      const farEnough =
-        placed.every((point) =>
-          distMetres(point.lat, point.lng, run.mid.lat, run.mid.lng) >= style.labelMinMetres
-        );
-      if (!farEnough) continue;
-
-      const badge = createHeatmapBadgeSvg(run.count, style.labelScale, style.labelFont);
-      const label = new G.Marker({
-        position: run.mid,
-        map,
-        zIndex: 1030 + Math.min(20, run.count),
-        clickable: false,
-        optimized: true,
-        icon: {
-          url: badge.url,
-          size: new G.Size(badge.width, badge.height),
-          scaledSize: new G.Size(badge.width, badge.height),
-          anchor: new G.Point(badge.width / 2, badge.height / 2),
-        },
-      });
-      heatmapRouteRef.current.labels.push(label);
-      placed.push(run.mid);
-    }
+    heatmapRouteRef.current.casings.push(casing);
+    heatmapRouteRef.current.lines.push(line);
   }
 
   function drawGpsDots(rawPoints = []) {
@@ -1617,6 +1891,36 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 
   async function drawTrail(points, options = {}) {
     const { autoFit = false, autoPanLive = false, rawPoints = points } = options;
+
+    if (leafletMapRef.current) {
+      if (!Array.isArray(points) || points.length < 2) {
+        if (leafletPolyRef.current.main) {
+          leafletMapRef.current.removeLayer(leafletPolyRef.current.main);
+          leafletPolyRef.current.main = null;
+        }
+      } else {
+        const latLngs = points
+          .map((p) => [Number(p.lat), Number(p.lng)])
+          .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+
+        if (latLngs.length >= 2) {
+          if (leafletPolyRef.current.main) {
+            leafletMapRef.current.removeLayer(leafletPolyRef.current.main);
+          }
+          leafletPolyRef.current.main = L.polyline(latLngs, {
+            color: "#ef4444",
+            weight: 5,
+            opacity: 0.85,
+          }).addTo(leafletMapRef.current);
+
+          if (autoFit || !userAdjustedViewportRef.current) {
+            leafletMapRef.current.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+          }
+        }
+      }
+      syncStartMarker(points);
+    }
+
     if (!gMapRef.current || !window.google?.maps) return;
     const G   = window.google.maps;
     const map = gMapRef.current;
@@ -1632,7 +1936,8 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
       return;
     }
     const displaySourcePoints = buildDisplayRoutePoints(rawPoints, points);
-    const shouldDrawLine = displaySourcePoints.length >= 2;
+    const hasMoved = hasConfirmedMovement(points);
+    const shouldDrawLine = hasMoved && displaySourcePoints.length >= 2;
     const requestSeq = ++drawRequestSeqRef.current;
     const lineStyle = getLineStyle(routeMode);
     let roadSourcePoints =
@@ -1735,16 +2040,16 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     }
 
     const filteredKm = calcFilteredKm(points);
-    const gpsKm = filteredKm > 0 ? filteredKm : calcKm(points);
     const visualRouteKm = shouldDrawLine && path.length >= 2 ? calcKm(path) : 0;
-    const km =
-      routeMode === ROUTE_MODE_ROAD && visualRouteKm > 0
-        ? visualRouteKm
-        : gpsKm;
+
+    // If user has not physically moved, distance is 0.
+    // When user moves, use filteredKm to exclude indoor drift at stops.
+    const km = !hasMoved ? 0 : (filteredKm > 0 ? filteredKm : visualRouteKm);
+
     updateDistanceStats(km, points.length, {
       source: routeMode === ROUTE_MODE_ROAD ? "map-road-route" : "map-raw-gps",
       visualRouteKm,
-      gpsKm,
+      gpsKm: filteredKm,
       routeMode,
     });
     console.log(`[drawTrail] ${points.length} points — ${km.toFixed(3)} km`);
@@ -2318,15 +2623,75 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         : "Road";
 
   return (
-    <div style={{ position: "relative", width: "100%", height, borderRadius: "inherit" }}>
-      <div ref={mapDivRef} style={{ width: "100%", height: "100%", borderRadius: "inherit" }} />
+    <div
+      ref={mapOuterContainerRef}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: isFullScreen ? "100vh" : height,
+        minHeight: isFullScreen ? "100vh" : "380px",
+        borderRadius: isFullScreen ? 0 : "inherit",
+        background: "#f8fafc",
+      }}
+    >
+      <div ref={mapDivRef} style={{ width: "100%", height: "100%", minHeight: isFullScreen ? "100vh" : "380px", borderRadius: "inherit" }} />
+
+      <button
+        type="button"
+        onClick={toggleFullScreen}
+        title={isFullScreen ? "Exit Fullscreen (Esc)" : "Fullscreen Map"}
+        style={{
+          position: "absolute",
+          top: 10,
+          right: 10,
+          zIndex: 1000,
+          background: "rgba(255, 255, 255, 0.96)",
+          border: "1px solid #cbd5e1",
+          borderRadius: "8px",
+          padding: "6px 12px",
+          fontSize: 12,
+          fontWeight: 700,
+          color: "#0f172a",
+          cursor: "pointer",
+          boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          transition: "all 0.2s ease",
+        }}
+      >
+        <span style={{ fontSize: 13 }}>{isFullScreen ? "📉" : "⛶"}</span>
+        <span>{isFullScreen ? "Exit Fullscreen" : "Fullscreen"}</span>
+      </button>
 
       {!mapLoaded && (
         <div style={{
           position: "absolute", inset: 0, display: "flex", alignItems: "center",
           justifyContent: "center", background: "#f8fafc", borderRadius: "inherit", zIndex: 10,
         }}>
-          <div style={{ textAlign: "center" }}>
+          {mapError ? (
+            <div style={{ textAlign: "center", maxWidth: 360 }}>
+              <div style={{ fontSize: 28, marginBottom: 8 }}>⚠️</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: "#1e293b", marginBottom: 6 }}>
+                Google Maps Connection Failed
+              </div>
+              <div style={{ fontSize: 12, color: "#64748b", marginBottom: 14, lineHeight: 1.4 }}>
+                {mapError}
+              </div>
+              <button
+                type="button"
+                onClick={initMap}
+                style={{
+                  background: "#2563eb", color: "#ffffff", border: 0, borderRadius: 6,
+                  padding: "8px 16px", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                  boxShadow: "0 2px 6px rgba(37,99,235,0.3)",
+                }}
+              >
+                🔄 Retry Connection
+              </button>
+            </div>
+          ) : (
+            <div style={{ textAlign: "center" }}>
             <div style={{
               width: 36, height: 36, border: "3px solid #e2e8f0",
               borderTopColor: "#4569ea", borderRadius: "50%",
@@ -2334,6 +2699,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
             }} />
             <div style={{ fontSize: 13, color: "#94a3b8", fontWeight: 600 }}>Loading Google Maps…</div>
           </div>
+          )}
         </div>
       )}
 

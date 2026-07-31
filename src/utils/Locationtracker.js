@@ -163,14 +163,22 @@ export function startTracking(onPoint = null, socket = null, userId = null) {
   _flushFailCount    = 0;
   _userId            = userId;
 
+  const getNetworkType = () => {
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn?.type === "wifi") return "wifi";
+    if (conn?.type === "cellular") return "cellular";
+    return "cellular";
+  };
+
   // ── Emit location:start with the initial position ────────────────────────
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       safeEmit("location:start", {
         userId,
-        lat:      pos.coords.latitude,
-        lng:      pos.coords.longitude,
-        accuracy: pos.coords.accuracy ?? 0,
+        lat:         pos.coords.latitude,
+        lng:         pos.coords.longitude,
+        accuracy:    pos.coords.accuracy ?? 0,
+        networkType: getNetworkType(),
       });
     },
     () => {},
@@ -234,11 +242,12 @@ export function startTracking(onPoint = null, socket = null, userId = null) {
       if (sock?.connected) {
         safeEmit("location:update", {
           userId,
-          lat:      pt.lat,
-          lng:      pt.lng,
-          speed:    pt.speed,
-          accuracy: pt.accuracy,
-          time:     pt.time,
+          lat:         pt.lat,
+          lng:         pt.lng,
+          speed:       pt.speed,
+          accuracy:    pt.accuracy,
+          time:        pt.time,
+          networkType: getNetworkType(),
         });
       } else if (!_shownOfflineToast) {
         buffer.push(pt);
@@ -409,14 +418,16 @@ export function simulateTrackingMovement(options = {}) {
         time:     new Date().toISOString(),
       };
 
+      const netType = options.networkType || "wifi";
       allPoints.push(pt);
       safeEmit("location:update", {
-        userId:   _userId,
-        lat:      pt.lat,
-        lng:      pt.lng,
-        speed:    pt.speed,
-        accuracy: pt.accuracy,
-        time:     pt.time,
+        userId:      _userId,
+        lat:         pt.lat,
+        lng:         pt.lng,
+        speed:       pt.speed,
+        accuracy:    pt.accuracy,
+        time:        pt.time,
+        networkType: netType,
       });
 
       if (typeof onPointCallback === "function") {

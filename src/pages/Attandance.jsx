@@ -121,7 +121,7 @@ const getJoinDateFromObjectId = (objectId) => {
 // ─── Helper: resolve calendar status for a day ───────────────────────────────
 const resolveCalendarStatus = (dateMs, att, todayMs, joinDateMs) => {
   const d          = new Date(dateMs);
-  const isWeekend  = [0, 6].includes(d.getDay());
+  const isWeekend  = d.getDay() === 0;
   const isPast     = dateMs < todayMs;
   const isFuture   = dateMs > todayMs;
   const isBeforeJoin = dateMs < joinDateMs;
@@ -1512,7 +1512,7 @@ export default function Attendance() {
                       isPrev={c.isPrev}
                       isSelected={c.date?.toDateString() === selectedDate.toDateString()}
                       isToday={c.date?.toDateString() === new Date().toDateString()}
-                      isWeekend={c.date && [0, 6].includes(c.date.getDay())}
+                      isWeekend={c.date && c.date.getDay() === 0}
                       status={c.status}
                       onClick={() => !c.isPrev && c.date && handleDateSelect(c.date)}
                     />
