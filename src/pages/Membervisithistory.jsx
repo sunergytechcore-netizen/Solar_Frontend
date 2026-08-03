@@ -1,4 +1,4 @@
-﻿// pages/MemberVisitHistory.jsx
+// pages/MemberVisitHistory.jsx
 import React, { useState, useEffect, useCallback } from "react";
 import {
   Box, Typography, Button, Chip, IconButton, Tooltip, alpha,
@@ -203,6 +203,53 @@ const reverseGeocodeLatLng = async (lat, lng) => {
     reverseGeocodeCache.set(key, address);
   }
   return address;
+};
+
+const StopAddress = ({ lat, lng, initialAddress }) => {
+  const [addressText, setAddressText] = useState(() => {
+    if (
+      initialAddress &&
+      typeof initialAddress === "string" &&
+      initialAddress.trim() &&
+      !initialAddress.includes("°") &&
+      !/^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(initialAddress.trim())
+    ) {
+      return initialAddress.trim();
+    }
+    return "";
+  });
+  const [loading, setLoading] = useState(!addressText);
+
+  useEffect(() => {
+    if (addressText) return;
+
+    const numLat = Number(lat);
+    const numLng = Number(lng);
+    if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+
+    reverseGeocodeLatLng(numLat, numLng).then((addr) => {
+      if (!cancelled) {
+        setAddressText(addr || `${numLat.toFixed(6)}, ${numLng.toFixed(6)}`);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lat, lng, addressText]);
+
+  if (loading) {
+    return <span style={{ color: "#94a3b8", fontStyle: "italic" }}>Fetching address...</span>;
+  }
+
+  return <span>{addressText || `${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}`}</span>;
 };
 
 const formatLastSeen = (date) => {
@@ -2506,7 +2553,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                                 )}
                               </Box>
                               <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-                                {stop.address || `${Number(stop.lat).toFixed(5)}, ${Number(stop.lng).toFixed(5)}`}
+                                <StopAddress lat={stop.lat} lng={stop.lng} initialAddress={stop.address} />
                               </Typography>
                               <Typography sx={{ fontSize: "0.7rem", color: "#0369a1", fontWeight: 700, mt: 0.5 }}>Auto-detected stop</Typography>
                             </Box>
@@ -2611,7 +2658,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                           <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.4, mb: 0.5 }}>
                             <LocationOn sx={{ fontSize: 12, color: "#0ea5e9", mt: "2px", flexShrink: 0 }} />
                             <Typography sx={{ fontSize: "0.75rem", color: "#475569", lineHeight: 1.5 }}>
-                              {stop.address || `${Number(stop.lat).toFixed(5)}, ${Number(stop.lng).toFixed(5)}`}
+                              <StopAddress lat={stop.lat} lng={stop.lng} initialAddress={stop.address} />
                             </Typography>
                           </Box>
                           <Chip

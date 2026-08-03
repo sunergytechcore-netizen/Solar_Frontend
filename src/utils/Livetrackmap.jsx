@@ -894,7 +894,9 @@ const visitMkRef = useRef([]);
     if (leafletMapRef.current) {
       const leafletPos = [resolvedPunchIn.lat, resolvedPunchIn.lng];
       if (!userAdjustedViewportRef.current) {
-        leafletMapRef.current.setView(leafletPos, 15);
+        withProgrammaticViewport(() => {
+          leafletMapRef.current.setView(leafletPos, 15);
+        });
       }
       if (!leafletStartMkRef.current) {
         leafletStartMkRef.current = L.circleMarker(leafletPos, {
@@ -962,7 +964,7 @@ const visitMkRef = useRef([]);
     fn();
     window.setTimeout(() => {
       suppressViewportEventsRef.current = false;
-    }, 0);
+    }, 350);
   }, []);
 
   const getResolvedCurrentLocationPoint = useCallback((includeMarker = false) => {
@@ -1158,7 +1160,9 @@ const visitMkRef = useRef([]);
 
     userAdjustedViewportRef.current = false;
     if (leafletMapRef.current) {
-      leafletMapRef.current.setView([position.lat, position.lng], 18);
+      withProgrammaticViewport(() => {
+        leafletMapRef.current.setView([position.lat, position.lng], 18);
+      });
       return;
     }
 
@@ -1230,6 +1234,13 @@ const visitMkRef = useRef([]);
       }).addTo(map);
 
       leafletMapRef.current = map;
+      const markUserViewportChange = () => {
+        if (!suppressViewportEventsRef.current) {
+          userAdjustedViewportRef.current = true;
+        }
+      };
+      map.on("dragstart", markUserViewportChange);
+      map.on("zoomstart", markUserViewportChange);
       setMapLoaded(true);
       setMapProvider("leaflet");
 
@@ -2043,7 +2054,9 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
           }).addTo(leafletMapRef.current);
 
           if (autoFit || !userAdjustedViewportRef.current) {
-            leafletMapRef.current.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+            withProgrammaticViewport(() => {
+              leafletMapRef.current.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+            });
           }
         }
       }
@@ -3117,6 +3130,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     </div>
   );
 }
+
 
 
 

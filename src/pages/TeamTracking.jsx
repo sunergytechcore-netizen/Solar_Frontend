@@ -7,7 +7,7 @@
     Skeleton,
   } from "@mui/material";
   import {
-    FilterList, Add, Map, Groups, RadioButtonChecked, Storefront,
+    FilterList, Add, Map as MapIcon, Groups, RadioButtonChecked, Storefront,
     AssignmentLate, FileDownload, MoreVert, LocationOn, MyLocation,
     TrendingUp, AccessTime, ChevronRight, Search, Refresh,
   } from "@mui/icons-material";
@@ -45,6 +45,115 @@
     if (!address) return null;
     if (typeof address === "string") return address;
     return address.full || address.short || [address.road, address.city].filter(Boolean).join(", ") || null;
+  };
+
+  const locationAddressCache = new window.Map();
+
+  const fetchLocationAddress = async (lat, lng) => {
+    const numLat = Number(lat);
+    const numLng = Number(lng);
+    if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return "";
+
+    const key = `${numLat.toFixed(5)},${numLng.toFixed(5)}`;
+    if (locationAddressCache.has(key)) return locationAddressCache.get(key);
+
+    let address = "";
+
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${numLat}&lon=${numLng}&format=json`
+      );
+      const data = await res.json();
+      if (data) {
+        const addr = data.address || {};
+        const street = addr.road || addr.pedestrian || addr.street || "";
+        const area = addr.suburb || addr.neighbourhood || addr.quarter || addr.residential || addr.village || "";
+        const city = addr.city || addr.town || addr.county || addr.state_district || "";
+        const state = addr.state || "";
+        const postcode = addr.postcode || "";
+
+        const locationParts = [street, area, city, state, postcode].filter(Boolean);
+        if (locationParts.length >= 2) {
+          address = locationParts.join(", ");
+        } else if (data.display_name) {
+          address = data.display_name;
+        }
+      }
+    } catch (e) {}
+
+    if (!address) {
+      try {
+        const res = await fetch(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${numLat}&longitude=${numLng}&localityLanguage=en`
+        );
+        const data = await res.json();
+        if (data) {
+          const parts = [
+            data.locality || data.city || data.name,
+            data.principalSubdivision || data.state,
+            data.countryName,
+          ].filter(Boolean);
+          if (parts.length > 0) address = parts.join(", ");
+        }
+      } catch (e) {}
+    }
+
+    if (address) {
+      locationAddressCache.set(key, address);
+    }
+    return address;
+  };
+
+  const MemberLocationAddress = ({ location, lat, lng }) => {
+    const isRawCoords = (text) => {
+      if (!text || typeof text !== "string") return true;
+      const trimmed = text.trim();
+      return !trimmed || trimmed.includes("°") || /^-?\d+\.\d+,\s*-?\d+\.\d+$/.test(trimmed);
+    };
+
+    const [addressText, setAddressText] = useState(() => {
+      return isRawCoords(location) ? "" : location.trim();
+    });
+    const [loading, setLoading] = useState(!addressText && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)));
+
+    useEffect(() => {
+      if (addressText) return;
+
+      const numLat = Number(lat);
+      const numLng = Number(lng);
+      if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) {
+        setLoading(false);
+        return;
+      }
+
+      let cancelled = false;
+      setLoading(true);
+
+      fetchLocationAddress(numLat, numLng).then((resolved) => {
+        if (!cancelled) {
+          setAddressText(resolved || `${numLat.toFixed(6)}, ${numLng.toFixed(6)}`);
+          setLoading(false);
+        }
+      });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [location, lat, lng, addressText]);
+
+    if (loading) {
+      return <span style={{ color: "#94a3b8", fontStyle: "italic" }}>Fetching address...</span>;
+    }
+
+    if (addressText) {
+      return <span>{addressText}</span>;
+    }
+
+    if (location && !isRawCoords(location)) {
+      return <span>{location}</span>;
+    }
+
+    return <span style={{ color: "#94a3b8" }}>Not punched in</span>;
   };
 
   const avatarColors = ["#4569ea","#7c3aed","#0ea5e9","#f59e0b","#10b981","#f43f5e","#8b5cf6","#06b6d4"];
@@ -187,7 +296,7 @@
         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
           <LocationOn sx={{ fontSize: 14, color: member.status === "offline" ? "#cbd5e1" : PRIMARY, flexShrink: 0 }} />
           <Typography fontSize="0.75rem" color="#475569" fontWeight={500} noWrap>
-            {member.location || "Location not available"}
+            <MemberLocationAddress location={member.location} lat={member.punchInLat} lng={member.punchInLng} />
           </Typography>
         </Stack>
         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ flexShrink: 0, ml: 1 }}>
@@ -733,16 +842,10 @@ try {
                           <TableCell align="center" sx={{ py: 2.25 }}>
                             <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="center">
                               <LocationOn sx={{ fontSize: 15, color: member.status === "offline" ? "#cbd5e1" : PRIMARY }} />
-                              <Typography variant="body2" sx={{ color: "#475569", fontSize: "0.78rem", maxWidth: 200 }} noWrap>
-                                {member.location || "Not punched in"}
+                              <Typography variant="body2" sx={{ color: "#475569", fontSize: "0.78rem", maxWidth: 240 }} noWrap>
+                                <MemberLocationAddress location={member.location} lat={member.punchInLat} lng={member.punchInLng} />
                               </Typography>
                             </Stack>
-                            {/* Show lat/lng if available */}
-                            {member.punchInLat && member.punchInLng && (
-                              <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.62rem", display: "block", textAlign: "center", mt: 0.25 }}>
-                                {member.punchInLat.toFixed(4)}, {member.punchInLng.toFixed(4)}
-                              </Typography>
-                            )}
                           </TableCell>
 
                           {/* Punch-in Time */}
