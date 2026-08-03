@@ -1,14 +1,14 @@
 {
   "files": {
     "main.css": "/static/css/main.796d6913.css",
-    "main.js": "/static/js/main.bbbf7139.js",
+    "main.js": "/static/js/main.7d78a69e.js",
     "static/media/sunergy-tech-logo.svg": "/static/media/sunergy-tech-logo.d8dc66b5eee1d7e39ebc9c9d5da59537.svg",
     "index.html": "/index.html",
     "main.796d6913.css.map": "/static/css/main.796d6913.css.map",
-    "main.bbbf7139.js.map": "/static/js/main.bbbf7139.js.map"
+    "main.7d78a69e.js.map": "/static/js/main.7d78a69e.js.map"
   },
   "entrypoints": [
     "static/css/main.796d6913.css",
-    "static/js/main.bbbf7139.js"
+    "static/js/main.7d78a69e.js"
   ]
 }

@@ -1,12 +1,12 @@
-// utils/LiveTrackingMap.jsx
+﻿// utils/LiveTrackingMap.jsx
 //
 // FIXES applied
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // 1. useSocket() now destructures socketRef (stable React ref) in addition to
 //    socket and connected. socketRef is passed to startTracking() so the tracker
 //    always reads the live socket, even after a reconnect.
 //
-// 2. startTracking(callback, socketRef, userId) — was passing `socket` (raw,
+// 2. startTracking(callback, socketRef, userId) â€” was passing `socket` (raw,
 //    potentially stale). Now passes socketRef so safeEmit() in Locationtracker
 //    reads socketRef.current on every emit.
 //
@@ -47,7 +47,7 @@ if (L && L.DomUtil && !L.DomUtil._getSizedParentNodePatched) {
 }
 
 const API  = "https://solar-backend-2-r6k9.onrender.com";
-const GKEY = "AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0";
+const GKEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0";
 
 let googleMapsPromise = null;
 
@@ -100,6 +100,147 @@ function loadGoogleMapsScript(apiKey = GKEY) {
 }
 
 const MIN_MOVE_METRES = 12;
+
+const leafletAddressCache = new Map();
+
+async function fetchLeafletAddress(lat, lng) {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return "";
+
+  const key = `${numLat.toFixed(5)},${numLng.toFixed(5)}`;
+  if (leafletAddressCache.has(key)) return leafletAddressCache.get(key);
+
+  let address = "";
+
+  // 1. Try OpenStreetMap Nominatim
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?lat=${numLat}&lon=${numLng}&format=json`
+    );
+    const data = await res.json();
+    if (data) {
+      const addr = data.address || {};
+      const street = addr.road || addr.pedestrian || addr.street || "";
+      const area = addr.suburb || addr.neighbourhood || addr.quarter || addr.residential || addr.village || "";
+      const city = addr.city || addr.town || addr.county || addr.state_district || "";
+      const state = addr.state || "";
+      const postcode = addr.postcode || "";
+
+      const locationParts = [street, area, city, state, postcode].filter(Boolean);
+      if (locationParts.length >= 2) {
+        address = locationParts.join(", ");
+      } else if (data.display_name) {
+        address = data.display_name;
+      }
+    }
+  } catch (e) {}
+
+  // 2. Fallback: BigDataCloud API
+  if (!address) {
+    try {
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${numLat}&longitude=${numLng}&localityLanguage=en`
+      );
+      const data = await res.json();
+      if (data) {
+        const parts = [
+          data.locality || data.city || data.name,
+          data.principalSubdivision || data.state,
+          data.countryName,
+        ].filter(Boolean);
+        if (parts.length > 0) address = parts.join(", ");
+      }
+    } catch (e) {}
+  }
+
+  if (address) {
+    leafletAddressCache.set(key, address);
+  }
+  return address;
+}
+
+const looksLikeCoordinateText = (value = "") => {
+  const text = String(value).trim();
+  return /^-?\d{1,2}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/.test(text);
+};
+
+const formatPopupAddress = (address) => {
+  if (typeof address === "string") {
+    const text = address.trim();
+    return looksLikeCoordinateText(text) ? "" : text;
+  }
+  const text = (
+    address?.full ||
+    address?.short ||
+    address?.formattedAddress ||
+    ""
+  ).trim();
+  return looksLikeCoordinateText(text) ? "" : text;
+};
+
+const buildVisitInfoHtml = (visit, label, lat, lng, statusColor, isInProgress, addressText = "") => {
+  const cleanAddress = formatPopupAddress(addressText || visit?.address);
+  const timeText = visit?.checkInTime
+    ? new Date(visit.checkInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "";
+
+  return `
+    <div style="font-family:'Inter',sans-serif;padding:8px 10px;min-width:190px;max-width:280px">
+      <div style="font-weight:700;font-size:13px;color:#0f172a;margin-bottom:6px">
+        ${escapeHtml(label)}
+      </div>
+      <div style="font-size:12px;color:#334155;font-weight:600;line-height:1.4;margin-bottom:6px">
+        ${cleanAddress ? escapeHtml(cleanAddress) : "Resolving address..."}
+      </div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:4px">
+        ${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}
+      </div>
+      ${timeText
+        ? `<div style="font-size:11px;color:#94a3b8">${escapeHtml(timeText)}</div>`
+        : ""}
+      <div style="margin-top:7px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;
+            background:${isInProgress ? "rgba(34,197,94,0.1)" : "rgba(69,105,234,0.1)"};
+            color:${statusColor}">
+        ${escapeHtml(isInProgress ? "In Progress" : visit?.status || "Visited")}
+      </div>
+    </div>`;
+};
+
+const openVisitInfoWindow = async (infoWindow, map, marker, visit, label, lat, lng, statusColor, isInProgress) => {
+  const initialAddress = formatPopupAddress(visit?.address);
+  infoWindow.setContent(buildVisitInfoHtml(visit, label, lat, lng, statusColor, isInProgress, initialAddress));
+  infoWindow.open(map, marker);
+
+  if (initialAddress) return;
+
+  const resolvedAddress = await fetchLeafletAddress(lat, lng);
+  if (resolvedAddress) {
+    infoWindow.setContent(buildVisitInfoHtml(visit, label, lat, lng, statusColor, isInProgress, resolvedAddress));
+  }
+};
+function bindRichLeafletPopup(marker, title, lat, lng, initialAddress = "") {
+  const formattedInitialAddress = formatPopupAddress(initialAddress);
+  const buildHtml = (addrText) => `
+    <div style="font-family: system-ui, -apple-system, sans-serif; padding: 6px 8px; min-width: 190px; max-width: 260px;">
+      <div style="font-weight: 700; color: #0f172a; font-size: 13px; margin-bottom: 4px;">${escapeHtml(title)}</div>
+      <div style="font-size: 12px; color: #334155; font-weight: 600; line-height: 1.4; margin-bottom: 6px;">${addrText ? escapeHtml(addrText) : "Resolving address..."}</div>
+      <div style="font-size: 11px; color: #64748b; font-weight: 500;">${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
+    </div>
+  `;
+
+  marker.bindPopup(buildHtml(formattedInitialAddress));
+
+  marker.on("click", async () => {
+    marker.openPopup();
+    if (!formattedInitialAddress) {
+      const resolved = await fetchLeafletAddress(lat, lng);
+      if (resolved) {
+        marker.setPopupContent(buildHtml(resolved));
+      }
+    }
+  });
+}
 const SNAP_TO_ROADS_MAX_POINTS = 100;
 const SNAP_TO_ROADS_MAX_GAP_METRES = 500;
 const MAX_COUNTED_SEGMENT_METRES = 1000;
@@ -607,7 +748,7 @@ const visitMkRef = useRef([]);
 
   const [mapLoaded,  setMapLoaded]  = useState(false);
   const [mapError,   setMapError]   = useState(null);
-  const [mapProvider, setMapProvider] = useState("google");
+  const [mapProvider, setMapProvider] = useState("leaflet");
   const [isFullScreen, setIsFullScreen] = useState(false);
   const mapOuterContainerRef = useRef(null);
 
@@ -671,7 +812,7 @@ const visitMkRef = useRef([]);
   const prevPunchedIn  = useRef(false);
   const prevPunchedOut = useRef(false);
 
-  // ✅ FIX: destructure socketRef — a stable ref that always points to the live socket
+  // âœ… FIX: destructure socketRef â€” a stable ref that always points to the live socket
   const { socket, socketRef, connected } = useSocket();
 
   const [geofences,      setGeofences]      = useState([]);
@@ -729,7 +870,7 @@ const visitMkRef = useRef([]);
   }, [saveGeofence]);
 
   const syncStartMarker = useCallback((points = allPtsRef.current) => {
-    if (!mapLoaded || !gMapRef.current || !window.google?.maps) return;
+    if (!mapLoaded) return;
 
     const resolvedPunchIn = resolvePunchInMarkerPosition(
       punchInLocationRef.current,
@@ -741,9 +882,36 @@ const visitMkRef = useRef([]);
         startMkRef.current.setMap(null);
         startMkRef.current = null;
       }
+      if (leafletStartMkRef.current && leafletMapRef.current) {
+        try {
+          leafletMapRef.current.removeLayer(leafletStartMkRef.current);
+        } catch (e) {}
+        leafletStartMkRef.current = null;
+      }
       return;
     }
 
+    if (leafletMapRef.current) {
+      const leafletPos = [resolvedPunchIn.lat, resolvedPunchIn.lng];
+      if (!userAdjustedViewportRef.current) {
+        leafletMapRef.current.setView(leafletPos, 15);
+      }
+      if (!leafletStartMkRef.current) {
+        leafletStartMkRef.current = L.circleMarker(leafletPos, {
+          radius: 10,
+          fillColor: "#2563eb",
+          fillOpacity: 1,
+          color: "#ffffff",
+          weight: 3,
+        }).addTo(leafletMapRef.current);
+        bindRichLeafletPopup(leafletStartMkRef.current, "Punch-in Location", resolvedPunchIn.lat, resolvedPunchIn.lng);
+      } else {
+        leafletStartMkRef.current.setLatLng(leafletPos);
+      }
+      return;
+    }
+
+    if (!gMapRef.current || !window.google?.maps) return;
     const G = window.google.maps;
     const map = gMapRef.current;
     const pos = { lat: resolvedPunchIn.lat, lng: resolvedPunchIn.lng };
@@ -834,7 +1002,7 @@ const visitMkRef = useRef([]);
           ${addressText ? escapeHtml(addressText) : "Finding address..."}
         </div>
         ${coords ? `<div style="font-size:11px;color:#94a3b8;margin-bottom:4px">${escapeHtml(coords)}</div>` : ""}
-        ${Number.isFinite(accuracy) && accuracy > 0 ? `<div style="font-size:11px;color:#94a3b8">Accuracy +/-${Math.round(accuracy)} m${time ? ` · ${escapeHtml(time)}` : ""}</div>` : time ? `<div style="font-size:11px;color:#94a3b8">${escapeHtml(time)}</div>` : ""}
+        ${Number.isFinite(accuracy) && accuracy > 0 ? `<div style="font-size:11px;color:#94a3b8">Accuracy +/-${Math.round(accuracy)} m${time ? ` Â· ${escapeHtml(time)}` : ""}</div>` : time ? `<div style="font-size:11px;color:#94a3b8">${escapeHtml(time)}</div>` : ""}
       </div>`;
   }, []);
 
@@ -907,12 +1075,31 @@ const visitMkRef = useRef([]);
   }, []);
 
   const syncLiveMarker = useCallback((point) => {
-    if (!mapLoaded || !gMapRef.current || !window.google?.maps) return;
+    if (!mapLoaded) return;
 
     const current = getLocationPoint(point);
     if (!current) return;
     const accuracy = Number(current.accuracy ?? 0);
     if (accuracy > LIVE_MARKER_MAX_ACCURACY_METRES) return;
+
+    if (leafletMapRef.current) {
+      const leafletPos = [current.lat, current.lng];
+      if (!leafletLiveMkRef.current) {
+        leafletLiveMkRef.current = L.circleMarker(leafletPos, {
+          radius: 12,
+          fillColor: "#2563eb",
+          fillOpacity: 0.85,
+          color: "#ffffff",
+          weight: 3,
+        }).addTo(leafletMapRef.current);
+        bindRichLeafletPopup(leafletLiveMkRef.current, "Current Location", current.lat, current.lng, current.address || "");
+      } else {
+        leafletLiveMkRef.current.setLatLng(leafletPos);
+      }
+      return;
+    }
+
+    if (!gMapRef.current || !window.google?.maps) return;
 
     const G = window.google.maps;
     const rawPos = { lat: current.lat, lng: current.lng };
@@ -962,8 +1149,6 @@ const visitMkRef = useRef([]);
   }, [animateLiveMarkerTo, attachLiveMarkerClick, mapLoaded]);
 
   const focusCurrentLocation = useCallback(() => {
-    if (!gMapRef.current) return;
-
     const position = getResolvedCurrentLocationPoint(true);
 
     if (!position) {
@@ -972,6 +1157,13 @@ const visitMkRef = useRef([]);
     }
 
     userAdjustedViewportRef.current = false;
+    if (leafletMapRef.current) {
+      leafletMapRef.current.setView([position.lat, position.lng], 18);
+      return;
+    }
+
+    if (!gMapRef.current) return;
+
     withProgrammaticViewport(() => {
       gMapRef.current.panTo(position);
       gMapRef.current.setZoom(18);
@@ -1010,7 +1202,7 @@ const visitMkRef = useRef([]);
     };
   }, []);
 
-  // ── Init Maps (Google Maps with OpenStreetMap Leaflet Fallback) ─────────────
+  // â”€â”€ Init Maps (Google Maps with OpenStreetMap Leaflet Fallback) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const initLeafletMap = useCallback(() => {
     const container = mapDivRef.current;
     if (!container || !container.parentElement) return;
@@ -1034,7 +1226,7 @@ const visitMkRef = useRef([]);
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: "© OpenStreetMap contributors",
+        attribution: "Â© OpenStreetMap contributors",
       }).addTo(map);
 
       leafletMapRef.current = map;
@@ -1055,97 +1247,28 @@ const visitMkRef = useRef([]);
 
   const initMap = useCallback(() => {
     setMapError(null);
-
-    const tryCreateMap = () => {
-      if (!mapDivRef.current) return false;
-      if (!gMapRef.current && window.google?.maps?.Map) {
-        gMapRef.current = new window.google.maps.Map(mapDivRef.current, {
-          center:            { lat: 20.2961, lng: 85.8245 },
-          zoom:              13,
-          mapTypeId:         "roadmap",
-          zoomControl:       true,
-          streetViewControl: false,
-          mapTypeControl:    true,
-          fullscreenControl: false,
-          gestureHandling:   "cooperative",
-          styles: [{
-            featureType: "poi",
-            elementType: "labels",
-            stylers:     [{ visibility: "off" }],
-          }],
-        });
-
-        gMapRef.current.addListener("dragstart", () => {
-          if (!suppressViewportEventsRef.current) userAdjustedViewportRef.current = true;
-        });
-        gMapRef.current.addListener("zoom_changed", () => {
-          if (!suppressViewportEventsRef.current) userAdjustedViewportRef.current = true;
-          if (heatmapZoomTimerRef.current) window.clearTimeout(heatmapZoomTimerRef.current);
-          heatmapZoomTimerRef.current = window.setTimeout(() => {
-            if (routeModeRef.current === ROUTE_MODE_ROAD && heatmapPathRef.current.length >= 2) {
-              drawHeatmapRoute(heatmapPathRef.current);
-            }
-          }, 140);
-        });
-
-        setTimeout(() => {
-          if (gMapRef.current && window.google?.maps?.event) {
-            window.google.maps.event.trigger(gMapRef.current, "resize");
-          }
-        }, 100);
-      }
-      if (gMapRef.current) {
-        setMapLoaded(true);
-        setMapProvider("google");
-        return true;
-      }
-      return false;
-    };
-
-    if (window.google?.maps?.Map) {
-      if (tryCreateMap()) return;
-    }
-
-    let fallbackTimer = setTimeout(() => {
-      if (!gMapRef.current) {
-        console.warn("[Map] Google Maps delayed. Initializing OpenStreetMap fallback.");
-        initLeafletMap();
-      }
-    }, 3000);
-
-    loadGoogleMapsScript(GKEY)
-      .then(() => {
-        clearTimeout(fallbackTimer);
-        if (!tryCreateMap()) {
-          setTimeout(() => {
-            if (!tryCreateMap()) {
-              initLeafletMap();
-            }
-          }, 200);
-        }
-      })
-      .catch((err) => {
-        clearTimeout(fallbackTimer);
-        console.warn("[Map] Google Maps load failed. Using OpenStreetMap fallback:", err.message);
-        initLeafletMap();
-      });
+    initLeafletMap();
   }, [initLeafletMap]);
 
   useEffect(() => {
     initMap();
   }, [initMap]);
 
-  // ── Place punch-in marker ───────────────────────────────────────────────────
+  // â”€â”€ Place punch-in marker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     syncStartMarker();
   }, [mapLoaded, punchInLocation, syncStartMarker]);
 
- // ── Draw visit markers ──────────────────────────────────────────────────────
+ // â”€â”€ Draw visit markers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 useEffect(() => {
   if (!mapLoaded) return;
 
   if (leafletMapRef.current) {
-    leafletVisitMkRef.current.forEach((m) => leafletMapRef.current.removeLayer(m));
+    leafletVisitMkRef.current.forEach((m) => {
+      try {
+        if (leafletMapRef.current) leafletMapRef.current.removeLayer(m);
+      } catch (e) {}
+    });
     leafletVisitMkRef.current = [];
 
     visits.forEach((v, i) => {
@@ -1153,14 +1276,20 @@ useEffect(() => {
       const lng = Number(v.coordinates?.lng ?? v.location?.lng ?? v.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
-      const fillColor = v.status === "InProgress" ? "#22c55e" : "#4569ea";
+      const title = v.autoDetected
+        ? `Stopped ${v.dwellMinutes || 15} min`
+        : (v.locationName || `Stop ${i + 1}`);
+      const initialAddr = typeof v.address === "string" && v.address ? v.address : "";
+
       const marker = L.circleMarker([lat, lng], {
         radius: 9,
-        fillColor,
+        fillColor: v.autoDetected ? "#0ea5e9" : (v.status === "InProgress" ? "#22c55e" : "#4569ea"),
         fillOpacity: 1,
         color: "#ffffff",
         weight: 3,
-      }).addTo(leafletMapRef.current).bindPopup(`<b>${v.locationName || `Stop ${i + 1}`}</b>`);
+      }).addTo(leafletMapRef.current);
+
+      bindRichLeafletPopup(marker, title, lat, lng, initialAddr);
 
       leafletVisitMkRef.current.push(marker);
     });
@@ -1233,32 +1362,10 @@ useEffect(() => {
     });
 
     // Info window on click
-    const infoWindow = new G.InfoWindow({
-      content: `
-        <div style="font-family:'Inter',sans-serif;padding:8px 10px;min-width:160px">
-          <div style="font-weight:700;font-size:13px;color:#0f172a;margin-bottom:4px">
-            ${label}
-          </div>
-          ${v.address
-            ? `<div style="font-size:11px;color:#64748b;margin-bottom:4px">
-                📍 ${typeof v.address === "string" ? v.address : v.address?.full || v.address?.short || ""}
-               </div>`
-            : ""}
-          ${v.checkInTime
-            ? `<div style="font-size:11px;color:#94a3b8">
-                🕐 ${new Date(v.checkInTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-               </div>`
-            : ""}
-          <div style="margin-top:5px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;
-                background:${isInProgress ? "rgba(34,197,94,0.1)" : "rgba(69,105,234,0.1)"};
-                color:${fillColor}">
-            ${isInProgress ? "In Progress" : v.status || "Visited"}
-          </div>
-        </div>`,
-    });
+    const infoWindow = new G.InfoWindow();
 
     marker.addListener("click", () => {
-      infoWindow.open(map, marker);
+      openVisitInfoWindow(infoWindow, map, marker, v, label, lat, lng, fillColor, isInProgress);
     });
 
     visitMkRef.current.push(marker);
@@ -1305,7 +1412,7 @@ useEffect(() => {
   }, [mapLoaded, isLive]);
   
 
-  // ── Drawing Manager ─────────────────────────────────────────────────────────
+  // â”€â”€ Drawing Manager â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!mapLoaded || isOwner || !window.google?.maps) return;
 
@@ -1393,7 +1500,7 @@ useEffect(() => {
     };
   }, [mapLoaded, isOwner, drawMode, clearDraftFence, saveGeofence]);
 
-  // ── drawTrail ───────────────────────────────────────────────────────────────
+  // â”€â”€ drawTrail â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   function buildSnapBatchKey(points) {
     return points
       .map((p) => `${Number(p.lat).toFixed(6)},${Number(p.lng).toFixed(6)}`)
@@ -1899,9 +2006,31 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
           leafletPolyRef.current.main = null;
         }
       } else {
-        const latLngs = points
-          .map((p) => [Number(p.lat), Number(p.lng)])
-          .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+        const latLngs = [];
+        points.forEach((p) => {
+          const lat = Number(p.lat);
+          const lng = Number(p.lng);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+          if (latLngs.length === 0) {
+            latLngs.push([lat, lng]);
+            return;
+          }
+          const last = latLngs[latLngs.length - 1];
+          const R = 6371000;
+          const dLat = ((lat - last[0]) * Math.PI) / 180;
+          const dLng = ((lng - last[1]) * Math.PI) / 180;
+          const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos((last[0] * Math.PI) / 180) *
+              Math.cos((lat * Math.PI) / 180) *
+              Math.sin(dLng / 2) *
+              Math.sin(dLng / 2);
+          const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+          if (dist >= 12) {
+            latLngs.push([lat, lng]);
+          }
+        });
 
         if (latLngs.length >= 2) {
           if (leafletPolyRef.current.main) {
@@ -2052,7 +2181,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
       gpsKm: filteredKm,
       routeMode,
     });
-    console.log(`[drawTrail] ${points.length} points — ${km.toFixed(3)} km`);
+    console.log(`[drawTrail] ${points.length} points â€” ${km.toFixed(3)} km`);
   }
 
   function cleanPoints(raw, options = {}) {
@@ -2209,7 +2338,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     if (!userId || !mapLoaded) return;
     if (preferVisitTrail) return;
      try {
-      // ✅ Use selectedDate if provided, otherwise fall back to today
+      // âœ… Use selectedDate if provided, otherwise fall back to today
       let since, until;
       if (selectedDate && selectedDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
         const [yyyy, mm, dd] = selectedDate.split("-").map(Number);
@@ -2223,7 +2352,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 
       const url = `${API}/api/v1/location/today?salesmanId=${userId}&startTime=${since.toISOString()}&endTime=${until.toISOString()}`;
 
-      console.log(`[AdminMap] 📡 Fetching trail for userId:${userId}`);
+      console.log(`[AdminMap] ðŸ“¡ Fetching trail for userId:${userId}`);
 
       const res     = await fetch(url, { headers: { Authorization: `Bearer ${getToken()}` } });
       const data    = await res.json();
@@ -2274,23 +2403,23 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         });
         allPtsRef.current = finalTrail;
         drawTrail(finalTrail, { autoFit, autoPanLive: false, rawPoints: rawAfterPunchIn });
-        console.log(`[AdminMap] ✅ Trail: ${finalTrail.length} points — ${calcKm(finalTrail).toFixed(3)} km`);
+        console.log(`[AdminMap] âœ… Trail: ${finalTrail.length} points â€” ${calcKm(finalTrail).toFixed(3)} km`);
       } else {
         if (allPtsRef.current.length > 0) {
           drawTrail(allPtsRef.current, { autoFit, autoPanLive: false, rawPoints: rawAfterPunchIn });
         }
-        console.warn(`[AdminMap] ⚠️ No DB points — raw:${raw.length} afterPunchIn:${rawAfterPunchIn.length}`);
+        console.warn(`[AdminMap] âš ï¸ No DB points â€” raw:${raw.length} afterPunchIn:${rawAfterPunchIn.length}`);
       }
 
       await fetchTotalKm();
       await fetchRoadTravelDistance();
     } catch (e) {
-      console.error("[AdminMap] ❌ Trail fetch failed:", e.message);
+      console.error("[AdminMap] âŒ Trail fetch failed:", e.message);
     }
   }, [userId, mapLoaded, fetchTotalKm, fetchRoadTravelDistance, selectedDate, isLive, isTodaySelected, preferVisitTrail, routeMode]);
 
   useEffect(() => {
-    // ✅ Clear old trail and re-fetch whenever selectedDate changes
+    // âœ… Clear old trail and re-fetch whenever selectedDate changes
     polyRef.current.casing?.setMap(null);
     polyRef.current.main?.setMap(null);
     polyRef.current = { casing: null, main: null };
@@ -2393,7 +2522,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     });
   }, [mapLoaded, routeMode]);
 
-  // ── Start / stop tracking on punch ─────────────────────────────────────────
+  // â”€â”€ Start / stop tracking on punch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!mapLoaded) return;
 
@@ -2403,7 +2532,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     prevPunchedOut.current = hasPunchedOut;
 
     if (isPunchedIn && !hasPunchedOut && !wasIn && isOwner) {
-      // ✅ FIX: pass socketRef (stable ref) instead of socket (raw, potentially stale)
+      // âœ… FIX: pass socketRef (stable ref) instead of socket (raw, potentially stale)
       startTracking(
         (allPts) => {
           if (!allPts.length) return;
@@ -2425,7 +2554,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
             if (last) setAccuracy(last.accuracy);
             if (typeof onPointsChange === "function") onPointsChange(allPts);
         },
-        socketRef,  // ✅ FIX: stable ref, not raw socket
+        socketRef,  // âœ… FIX: stable ref, not raw socket
         userId,
       );
     }
@@ -2436,7 +2565,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     }
   }, [isPunchedIn, hasPunchedOut, socketRef, mapLoaded, loadTrailFromDB, userId, routeMode]);
 
-  // ── Live dot every 30 s ─────────────────────────────────────────────────────
+  // â”€â”€ Live dot every 30 s â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!isOwner || !isPunchedIn || hasPunchedOut || !mapLoaded || !gMapRef.current) return;
     if (!window.google?.maps) return;
@@ -2467,9 +2596,9 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
               const finalTrail = cleanPoints(merged, { preserveDetail: routeMode === ROUTE_MODE_RAW });
               allPtsRef.current = finalTrail;
               drawTrail(finalTrail, { autoFit: false, autoPanLive: false, rawPoints: rawPtsRef.current });
-              console.log(`[LiveDot] ✅ ${moved.toFixed(0)} m real movement — trail updated`);
+              console.log(`[LiveDot] âœ… ${moved.toFixed(0)} m real movement â€” trail updated`);
             } else {
-              console.log(`[LiveDot] ⏭ ${moved.toFixed(0)} m jitter — dot moved, trail unchanged`);
+              console.log(`[LiveDot] â­ ${moved.toFixed(0)} m jitter â€” dot moved, trail unchanged`);
               if (isLive && gMapRef.current && !userAdjustedViewportRef.current) {
                 withProgrammaticViewport(() => {
                   gMapRef.current.panTo({ lat, lng });
@@ -2494,7 +2623,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     return () => clearInterval(id);
   }, [isOwner, isPunchedIn, hasPunchedOut, mapLoaded, routeMode, syncLiveMarker, withProgrammaticViewport]);
 
-  // ── Cleanup on unmount ──────────────────────────────────────────────────────
+  // â”€â”€ Cleanup on unmount â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     return () => {
       liveMarkerClickRef.current?.remove?.();
@@ -2508,7 +2637,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     };
   }, []);
 
-  // ── Socket events ───────────────────────────────────────────────────────────
+  // â”€â”€ Socket events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!socket) return;
 
@@ -2516,7 +2645,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     const onError = (data) => toast.error(data.message || "Socket error.", { title: "Live Sync Error" });
 
     const onGeofenceAlert = (data) => {
-      const msg = `${data.event === "entered" ? "🟠 Entered" : "⚪ Exited"} "${data.name}"`;
+      const msg = `${data.event === "entered" ? "ðŸŸ  Entered" : "âšª Exited"} "${data.name}"`;
       toast[data.event === "entered" ? "warn" : "info"](msg, { title: "Geofence Alert" });
       setGeofenceAlerts((prev) => [{ ...data, id: Date.now() }, ...prev.slice(0, 19)]);
     };
@@ -2544,7 +2673,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
           ? 3
           : getEffectiveMoveThreshold(data.accuracy, last.accuracy);
         if (dist < minMoveRequired) {
-          console.log(`[Socket] ⏭ ${dist.toFixed(0)} m jitter — skipped`);
+          console.log(`[Socket] â­ ${dist.toFixed(0)} m jitter â€” skipped`);
           return;
         }
       }
@@ -2570,10 +2699,10 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
   useEffect(() => {
     if (!socket || !userId || isOwner) return;
     socket.emit("location:watch_user", { userId });
-    console.log(`[AdminMap] 👁 Watching userId: ${userId}`);
+    console.log(`[AdminMap] ðŸ‘ Watching userId: ${userId}`);
   }, [socket, userId, isOwner]);
 
-  // ── Locate Me ───────────────────────────────────────────────────────────────
+  // â”€â”€ Locate Me â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   useEffect(() => {
     if (!locateTrigger || !gMapRef.current) return;
     if (!navigator.geolocation) {
@@ -2660,7 +2789,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
           transition: "all 0.2s ease",
         }}
       >
-        <span style={{ fontSize: 13 }}>{isFullScreen ? "📉" : "⛶"}</span>
+        <span style={{ fontSize: 13 }}>{isFullScreen ? "ðŸ“‰" : "â›¶"}</span>
         <span>{isFullScreen ? "Exit Fullscreen" : "Fullscreen"}</span>
       </button>
 
@@ -2671,7 +2800,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         }}>
           {mapError ? (
             <div style={{ textAlign: "center", maxWidth: 360 }}>
-              <div style={{ fontSize: 28, marginBottom: 8 }}>⚠️</div>
+              <div style={{ fontSize: 28, marginBottom: 8 }}>âš ï¸</div>
               <div style={{ fontSize: 14, fontWeight: 700, color: "#1e293b", marginBottom: 6 }}>
                 Google Maps Connection Failed
               </div>
@@ -2687,7 +2816,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
                   boxShadow: "0 2px 6px rgba(37,99,235,0.3)",
                 }}
               >
-                🔄 Retry Connection
+                ðŸ”„ Retry Connection
               </button>
             </div>
           ) : (
@@ -2697,7 +2826,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
               borderTopColor: "#4569ea", borderRadius: "50%",
               animation: "spin 0.8s linear infinite", margin: "0 auto 12px",
             }} />
-            <div style={{ fontSize: 13, color: "#94a3b8", fontWeight: 600 }}>Loading Google Maps…</div>
+            <div style={{ fontSize: 13, color: "#94a3b8", fontWeight: 600 }}>Loading Google Mapsâ€¦</div>
           </div>
           )}
         </div>
@@ -2738,7 +2867,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
               color:   a.event === "entered" ? "#c2410c" : "#64748b",
               border: `1px solid ${a.event === "entered" ? "#fed7aa" : "#e2e8f0"}`,
             }}>
-              {a.event === "entered" ? "🟠" : "⚪"} {a.name}
+              {a.event === "entered" ? "ðŸŸ " : "âšª"} {a.name}
             </div>
           ))}
         </div>
@@ -2752,7 +2881,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
           boxShadow: "0 1px 6px rgba(0,0,0,0.1)",
           color: accuracyColor, border: `1px solid ${accuracyColor}40`, pointerEvents: "none",
         }}>
-          GPS ±{Math.round(accuracy)} m · {accuracyLabel}
+          GPS Â±{Math.round(accuracy)} m Â· {accuracyLabel}
         </div>
       )}
 
@@ -2914,7 +3043,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
           padding: "4px 10px", fontSize: 10, color: "#16a34a",
           boxShadow: "0 1px 4px rgba(0,0,0,0.08)", pointerEvents: "none",
         }}>
-          ✓ Saved {fmtTime(sockAck)}
+          âœ“ Saved {fmtTime(sockAck)}
         </div>
       )}
 
@@ -2976,7 +3105,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         {isLive && (
           <>
             <span style={{ color: "#e2e8f0" }}>|</span>
-            <span style={{ color: "#22c55e", fontSize: 11, fontWeight: 700 }}>● live</span>
+            <span style={{ color: "#22c55e", fontSize: 11, fontWeight: 700 }}>â— live</span>
           </>
         )}
       </div>
@@ -2988,3 +3117,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     </div>
   );
 }
+
+
+
+

@@ -24,40 +24,102 @@ export const useGeo = () => {
      GOOGLE REVERSE GEOCODING
   ============================== */
   const fetchAddress = useCallback(async (latitude, longitude) => {
-    if (!GOOGLE_API_KEY) {
-      console.warn("useGeo: VITE_GOOGLE_MAPS_API_KEY is not set");
-      return null;
+    // 1. Try Google Geocoding API if key exists
+    if (GOOGLE_API_KEY) {
+      try {
+        const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_API_KEY}`;
+        const response = await fetch(url);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.status === "OK" && data.results?.length > 0) {
+            const result     = data.results[0];
+            const components = result.address_components || [];
+            const getComp = (type) =>
+              components.find((c) => c.types.includes(type))?.long_name || "";
+
+            return {
+              full:        result.formatted_address,
+              short:       result.formatted_address.split(",")[0].trim(),
+              road:        getComp("route"),
+              houseNumber: getComp("street_number"),
+              city:
+                getComp("locality") || getComp("administrative_area_level_2"),
+              state:       getComp("administrative_area_level_1"),
+              country:     getComp("country"),
+              postcode:    getComp("postal_code"),
+            };
+          }
+        }
+      } catch (err) {
+        // Continue to fallback
+      }
     }
 
+    // 2. OpenStreetMap Nominatim API (Detailed street, area, suburb & ward name)
     try {
-      const url = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${latitude},${longitude}&key=${GOOGLE_API_KEY}`;
-      const response = await fetch(url);
-      if (!response.ok) throw new Error("Geocode request failed");
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`
+      );
+      const d = await res.json();
+      if (d) {
+        const addr = d.address || {};
+        const street = addr.road || addr.pedestrian || addr.street || "";
+        const area = addr.suburb || addr.neighbourhood || addr.quarter || addr.residential || addr.village || "";
+        const city = addr.city || addr.town || addr.county || addr.state_district || "";
+        const state = addr.state || "";
+        const postcode = addr.postcode || "";
 
-      const data = await response.json();
-      if (!data.results?.length) return null;
+        const locationParts = [street, area, city, state, postcode].filter(Boolean);
+        const fullAddr = locationParts.length >= 2 ? locationParts.join(", ") : d.display_name;
 
-      const result     = data.results[0];
-      const components = result.address_components || [];
-
-      const getComp = (type) =>
-        components.find((c) => c.types.includes(type))?.long_name || "";
-
-      return {
-        full:        result.formatted_address,
-        short:       result.formatted_address.split(",")[0].trim(),
-        road:        getComp("route"),
-        houseNumber: getComp("street_number"),
-        city:
-          getComp("locality") || getComp("administrative_area_level_2"),
-        state:       getComp("administrative_area_level_1"),
-        country:     getComp("country"),
-        postcode:    getComp("postal_code"),
-      };
+        if (fullAddr) {
+          return {
+            full: fullAddr,
+            short: street || area || city || fullAddr.split(",")[0],
+            road: street,
+            houseNumber: addr.house_number || "",
+            city: city,
+            state: state,
+            country: addr.country || "",
+            postcode: postcode,
+          };
+        }
+      }
     } catch (err) {
-      console.error("Google reverse geocode error:", err);
-      return null;
+      // Continue to next fallback
     }
+
+    // 3. Fallback: BigDataCloud API
+    try {
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`
+      );
+      const d = await res.json();
+      if (d) {
+        const fullAddr = [
+          d.locality || d.city || d.name,
+          d.principalSubdivision || d.state,
+          d.countryName,
+        ].filter(Boolean).join(", ");
+
+        if (fullAddr) {
+          return {
+            full: fullAddr,
+            short: d.locality || d.city || fullAddr.split(",")[0],
+            road: "",
+            houseNumber: "",
+            city: d.city || d.locality || "",
+            state: d.principalSubdivision || "",
+            country: d.countryName || "",
+            postcode: d.postcode || "",
+          };
+        }
+      }
+    } catch (err) {
+      // Ignore
+    }
+
+    return null;
   }, []);
 
   /* ==============================

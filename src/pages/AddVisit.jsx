@@ -47,7 +47,7 @@ const getToken = () =>
   localStorage.getItem('accessToken') || '';
 
 // ─── Haversine distance (km) — defined at module level, reused anywhere ───────
-const GKEY = 'AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0';
+const GKEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0';
 
 async function getRoadDistanceKm(lat1, lng1, lat2, lng2) {
   try {
@@ -324,14 +324,60 @@ useEffect(() => {
   const reverseGeocode = useCallback(async (lat, lng) => {
     try {
       setGeocoding(true);
-      const res  = await fetch(
-        `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GKEY}`
-      );
-      const data = await res.json();
-      if (data?.status === 'OK' && Array.isArray(data.results) && data.results.length > 0) {
-        return data.results[0].formatted_address || null;
+
+      // 1. Try Google Geocoding
+      try {
+        const res = await fetch(
+          `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GKEY}`
+        );
+        const data = await res.json();
+        if (data?.status === 'OK' && Array.isArray(data.results) && data.results.length > 0) {
+          return data.results[0].formatted_address || null;
+        }
+      } catch (e) {
+        // Continue to fallback
       }
-      console.warn('Reverse geocode returned:', data?.status || 'UNKNOWN_STATUS');
+
+      // 2. OpenStreetMap Nominatim API (Detailed street, area, suburb & ward name)
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`
+        );
+        const data = await res.json();
+        if (data) {
+          const addr = data.address || {};
+          const street = addr.road || addr.pedestrian || addr.street || "";
+          const area = addr.suburb || addr.neighbourhood || addr.quarter || addr.residential || addr.village || "";
+          const city = addr.city || addr.town || addr.county || addr.state_district || "";
+          const state = addr.state || "";
+          const postcode = addr.postcode || "";
+
+          const locationParts = [street, area, city, state, postcode].filter(Boolean);
+          if (locationParts.length >= 2) return locationParts.join(', ');
+          if (data.display_name) return data.display_name;
+        }
+      } catch (e) {
+        // Continue
+      }
+
+      // 3. Fallback: BigDataCloud API
+      try {
+        const res = await fetch(
+          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`
+        );
+        const data = await res.json();
+        if (data) {
+          const parts = [
+            data.locality || data.city || data.name,
+            data.principalSubdivision || data.state,
+            data.countryName,
+          ].filter(Boolean);
+          if (parts.length > 0) return parts.join(', ');
+        }
+      } catch (e) {
+        // Continue
+      }
+
     } catch (e) { console.warn('Reverse geocode failed:', e); }
     finally     { setGeocoding(false); }
     return null;
