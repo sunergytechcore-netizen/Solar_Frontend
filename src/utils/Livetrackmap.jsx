@@ -1,4 +1,4 @@
-﻿// utils/LiveTrackingMap.jsx
+// utils/LiveTrackingMap.jsx
 //
 // FIXES applied
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -21,95 +21,21 @@ import {
 } from "./Locationtracker";
 import { useSocket } from "./Usesocket.js";
 import { toast } from "../components/useToast.jsx";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl:       "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl:     "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
-
-if (L && L.DomUtil && !L.DomUtil._getSizedParentNodePatched) {
-  L.DomUtil._getSizedParentNodePatched = true;
-  const origGetSizedParentNode = L.DomUtil.getSizedParentNode;
-  L.DomUtil.getSizedParentNode = function (element) {
-    if (!element || !element.parentElement) {
-      return document.body;
-    }
-    try {
-      return origGetSizedParentNode(element);
-    } catch (e) {
-      return document.body;
-    }
-  };
-}
-
-const API  = "https://solar-backend-2-r6k9.onrender.com";
-const GKEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0";
-
-let googleMapsPromise = null;
-
-function loadGoogleMapsScript(apiKey = GKEY) {
-  if (window.google?.maps?.Map) {
-    return Promise.resolve(window.google.maps);
-  }
-  if (googleMapsPromise) {
-    return googleMapsPromise;
-  }
-
-  googleMapsPromise = new Promise((resolve, reject) => {
-    const existingScript = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
-    if (existingScript) {
-      const checkInterval = setInterval(() => {
-        if (window.google?.maps?.Map) {
-          clearInterval(checkInterval);
-          resolve(window.google.maps);
-        }
-      }, 100);
-      setTimeout(() => {
-        clearInterval(checkInterval);
-        if (window.google?.maps?.Map) resolve(window.google.maps);
-        else reject(new Error("Google Maps script load timeout"));
-      }, 10000);
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,geometry,drawing`;
-    script.async = true;
-    script.defer = true;
-
-    script.onload = () => {
-      if (window.google?.maps?.Map) {
-        resolve(window.google.maps);
-      } else {
-        reject(new Error("Google Maps API loaded but window.google.maps.Map is missing"));
-      }
-    };
-
-    script.onerror = () => {
-      reject(new Error("Failed to load Google Maps script"));
-    };
-
-    document.head.appendChild(script);
-  });
-
-  return googleMapsPromise;
-}
+const API  = "http://localhost:9001";
+const GKEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "AIzaSyBItE5PzCbzz2cVJVxtPy0MEoTdzbFEdxA";
 
 const MIN_MOVE_METRES = 12;
 
-const leafletAddressCache = new Map();
+const addressCache = new Map();
 
-async function fetchLeafletAddress(lat, lng) {
+async function fetchFallbackAddress(lat, lng) {
   const numLat = Number(lat);
   const numLng = Number(lng);
   if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) return "";
 
   const key = `${numLat.toFixed(5)},${numLng.toFixed(5)}`;
-  if (leafletAddressCache.has(key)) return leafletAddressCache.get(key);
+  if (addressCache.has(key)) return addressCache.get(key);
 
   let address = "";
 
@@ -155,7 +81,7 @@ async function fetchLeafletAddress(lat, lng) {
   }
 
   if (address) {
-    leafletAddressCache.set(key, address);
+    addressCache.set(key, address);
   }
   return address;
 }
@@ -214,33 +140,11 @@ const openVisitInfoWindow = async (infoWindow, map, marker, visit, label, lat, l
 
   if (initialAddress) return;
 
-  const resolvedAddress = await fetchLeafletAddress(lat, lng);
+  const resolvedAddress = await fetchFallbackAddress(lat, lng);
   if (resolvedAddress) {
     infoWindow.setContent(buildVisitInfoHtml(visit, label, lat, lng, statusColor, isInProgress, resolvedAddress));
   }
 };
-function bindRichLeafletPopup(marker, title, lat, lng, initialAddress = "") {
-  const formattedInitialAddress = formatPopupAddress(initialAddress);
-  const buildHtml = (addrText) => `
-    <div style="font-family: system-ui, -apple-system, sans-serif; padding: 6px 8px; min-width: 190px; max-width: 260px;">
-      <div style="font-weight: 700; color: #0f172a; font-size: 13px; margin-bottom: 4px;">${escapeHtml(title)}</div>
-      <div style="font-size: 12px; color: #334155; font-weight: 600; line-height: 1.4; margin-bottom: 6px;">${addrText ? escapeHtml(addrText) : "Resolving address..."}</div>
-      <div style="font-size: 11px; color: #64748b; font-weight: 500;">${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
-    </div>
-  `;
-
-  marker.bindPopup(buildHtml(formattedInitialAddress));
-
-  marker.on("click", async () => {
-    marker.openPopup();
-    if (!formattedInitialAddress) {
-      const resolved = await fetchLeafletAddress(lat, lng);
-      if (resolved) {
-        marker.setPopupContent(buildHtml(resolved));
-      }
-    }
-  });
-}
 const SNAP_TO_ROADS_MAX_POINTS = 100;
 const SNAP_TO_ROADS_MAX_GAP_METRES = 500;
 const MAX_COUNTED_SEGMENT_METRES = 1000;
@@ -560,6 +464,21 @@ function calcFilteredKm(points) {
   return Math.round(total * 1000) / 1000;
 }
 
+function calcTrustedKm(points, roadPath = [], hasMovedOverride = null) {
+  const hasMoved =
+    typeof hasMovedOverride === "boolean"
+      ? hasMovedOverride
+      : hasConfirmedMovement(points);
+
+  if (!hasMoved) return 0;
+
+  const filteredKm = calcFilteredKm(points);
+  if (filteredKm > 0) return filteredKm;
+
+  const roadKm = Array.isArray(roadPath) && roadPath.length >= 2 ? calcKm(roadPath) : 0;
+  return roadKm > 0 ? roadKm : 0;
+}
+
 function hasConfirmedMovement(points) {
   if (!Array.isArray(points) || points.length < 2) return false;
 
@@ -685,7 +604,7 @@ function loadGoogleMaps(retries = 2) {
     } else {
       script = document.createElement("script");
       script.id = scriptId;
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${GKEY}`;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${GKEY}&libraries=places,geometry,drawing`;
       script.async = true;
       script.onload = onScriptLoaded;
       script.onerror = onScriptError;
@@ -740,15 +659,8 @@ export default function LiveTrackingMap({
 const visitMkRef = useRef([]);
   const userAdjustedViewportRef = useRef(false);
   const suppressViewportEventsRef = useRef(false);
-  const leafletMapRef = useRef(null);
-  const leafletPolyRef = useRef({ main: null });
-  const leafletStartMkRef = useRef(null);
-  const leafletLiveMkRef = useRef(null);
-  const leafletVisitMkRef = useRef([]);
-
   const [mapLoaded,  setMapLoaded]  = useState(false);
   const [mapError,   setMapError]   = useState(null);
-  const [mapProvider, setMapProvider] = useState("leaflet");
   const [isFullScreen, setIsFullScreen] = useState(false);
   const mapOuterContainerRef = useRef(null);
 
@@ -881,34 +793,6 @@ const visitMkRef = useRef([]);
       if (startMkRef.current) {
         startMkRef.current.setMap(null);
         startMkRef.current = null;
-      }
-      if (leafletStartMkRef.current && leafletMapRef.current) {
-        try {
-          leafletMapRef.current.removeLayer(leafletStartMkRef.current);
-        } catch (e) {}
-        leafletStartMkRef.current = null;
-      }
-      return;
-    }
-
-    if (leafletMapRef.current) {
-      const leafletPos = [resolvedPunchIn.lat, resolvedPunchIn.lng];
-      if (!userAdjustedViewportRef.current) {
-        withProgrammaticViewport(() => {
-          leafletMapRef.current.setView(leafletPos, 15);
-        });
-      }
-      if (!leafletStartMkRef.current) {
-        leafletStartMkRef.current = L.circleMarker(leafletPos, {
-          radius: 10,
-          fillColor: "#2563eb",
-          fillOpacity: 1,
-          color: "#ffffff",
-          weight: 3,
-        }).addTo(leafletMapRef.current);
-        bindRichLeafletPopup(leafletStartMkRef.current, "Punch-in Location", resolvedPunchIn.lat, resolvedPunchIn.lng);
-      } else {
-        leafletStartMkRef.current.setLatLng(leafletPos);
       }
       return;
     }
@@ -1084,23 +968,6 @@ const visitMkRef = useRef([]);
     const accuracy = Number(current.accuracy ?? 0);
     if (accuracy > LIVE_MARKER_MAX_ACCURACY_METRES) return;
 
-    if (leafletMapRef.current) {
-      const leafletPos = [current.lat, current.lng];
-      if (!leafletLiveMkRef.current) {
-        leafletLiveMkRef.current = L.circleMarker(leafletPos, {
-          radius: 12,
-          fillColor: "#2563eb",
-          fillOpacity: 0.85,
-          color: "#ffffff",
-          weight: 3,
-        }).addTo(leafletMapRef.current);
-        bindRichLeafletPopup(leafletLiveMkRef.current, "Current Location", current.lat, current.lng, current.address || "");
-      } else {
-        leafletLiveMkRef.current.setLatLng(leafletPos);
-      }
-      return;
-    }
-
     if (!gMapRef.current || !window.google?.maps) return;
 
     const G = window.google.maps;
@@ -1159,13 +1026,6 @@ const visitMkRef = useRef([]);
     }
 
     userAdjustedViewportRef.current = false;
-    if (leafletMapRef.current) {
-      withProgrammaticViewport(() => {
-        leafletMapRef.current.setView([position.lat, position.lng], 18);
-      });
-      return;
-    }
-
     if (!gMapRef.current) return;
 
     withProgrammaticViewport(() => {
@@ -1195,71 +1055,46 @@ const visitMkRef = useRef([]);
     routeModeRef.current = routeMode;
   }, [routeMode]);
 
-  useEffect(() => {
-    return () => {
-      if (leafletMapRef.current) {
-        try {
-          leafletMapRef.current.remove();
-        } catch (e) {}
-        leafletMapRef.current = null;
-      }
-    };
-  }, []);
+  // â”€â”€ Init Google Maps â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  const initGoogleMap = useCallback(() => {
+    loadGoogleMaps()
+      .then(() => {
+        const container = mapDivRef.current;
+        if (!container || gMapRef.current || !window.google?.maps) return;
 
-  // â”€â”€ Init Maps (Google Maps with OpenStreetMap Leaflet Fallback) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const initLeafletMap = useCallback(() => {
-    const container = mapDivRef.current;
-    if (!container || !container.parentElement) return;
+        const G = window.google.maps;
+        const map = new G.Map(container, {
+          center: { lat: 20.2961, lng: 85.8245 },
+          zoom: 13,
+          mapTypeControl: true,
+          streetViewControl: false,
+          fullscreenControl: false,
+          clickableIcons: false,
+          gestureHandling: "greedy",
+        });
 
-    if (leafletMapRef.current) {
-      setMapLoaded(true);
-      setMapProvider("leaflet");
-      return;
-    }
+        const markUserViewportChange = () => {
+          if (!suppressViewportEventsRef.current) {
+            userAdjustedViewportRef.current = true;
+          }
+        };
+        map.addListener("dragstart", markUserViewportChange);
+        map.addListener("zoom_changed", markUserViewportChange);
 
-    if (container._leaflet_id) {
-      container._leaflet_id = null;
-    }
-
-    try {
-      const map = L.map(container, {
-        center: [20.2961, 85.8245],
-        zoom: 13,
-        zoomControl: true,
+        gMapRef.current = map;
+        setMapLoaded(true);
+      })
+      .catch((error) => {
+        setMapError(error.message || "Failed to load Google Maps.");
       });
+    return;
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "Â© OpenStreetMap contributors",
-      }).addTo(map);
-
-      leafletMapRef.current = map;
-      const markUserViewportChange = () => {
-        if (!suppressViewportEventsRef.current) {
-          userAdjustedViewportRef.current = true;
-        }
-      };
-      map.on("dragstart", markUserViewportChange);
-      map.on("zoomstart", markUserViewportChange);
-      setMapLoaded(true);
-      setMapProvider("leaflet");
-
-      setTimeout(() => {
-        if (leafletMapRef.current && container.parentElement) {
-          leafletMapRef.current.invalidateSize();
-        }
-      }, 200);
-    } catch (e) {
-      console.warn("[Leaflet] Init error handled:", e?.message || e);
-      setMapLoaded(true);
-      setMapProvider("leaflet");
-    }
   }, []);
 
   const initMap = useCallback(() => {
     setMapError(null);
-    initLeafletMap();
-  }, [initLeafletMap]);
+    initGoogleMap();
+  }, [initGoogleMap]);
 
   useEffect(() => {
     initMap();
@@ -1274,37 +1109,6 @@ const visitMkRef = useRef([]);
 useEffect(() => {
   if (!mapLoaded) return;
 
-  if (leafletMapRef.current) {
-    leafletVisitMkRef.current.forEach((m) => {
-      try {
-        if (leafletMapRef.current) leafletMapRef.current.removeLayer(m);
-      } catch (e) {}
-    });
-    leafletVisitMkRef.current = [];
-
-    visits.forEach((v, i) => {
-      const lat = Number(v.coordinates?.lat ?? v.location?.lat ?? v.lat);
-      const lng = Number(v.coordinates?.lng ?? v.location?.lng ?? v.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-
-      const title = v.autoDetected
-        ? `Stopped ${v.dwellMinutes || 15} min`
-        : (v.locationName || `Stop ${i + 1}`);
-      const initialAddr = typeof v.address === "string" && v.address ? v.address : "";
-
-      const marker = L.circleMarker([lat, lng], {
-        radius: 9,
-        fillColor: v.autoDetected ? "#0ea5e9" : (v.status === "InProgress" ? "#22c55e" : "#4569ea"),
-        fillOpacity: 1,
-        color: "#ffffff",
-        weight: 3,
-      }).addTo(leafletMapRef.current);
-
-      bindRichLeafletPopup(marker, title, lat, lng, initialAddr);
-
-      leafletVisitMkRef.current.push(marker);
-    });
-  }
 
   if (!window.google?.maps || !gMapRef.current) return;
   const G   = window.google.maps;
@@ -1754,7 +1558,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
       return {
         casingColor: "#ffffff",
         casingWeight: 8,
-        mainColor: "#4f46e5",
+        mainColor: "#ef4444",
         mainWeight: 4,
         mainOpacity: 0.9,
       };
@@ -1763,7 +1567,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     return {
       casingColor: "#ffffff",
       casingWeight: 8,
-      mainColor: "#2563eb",
+      mainColor: "#ef4444",
       mainWeight: 5,
       mainOpacity: 0.95,
     };
@@ -1950,7 +1754,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     const line = new G.Polyline({
       path,
       geodesic: true,
-      strokeColor: "#2563eb",
+      strokeColor: "#ef4444",
       strokeOpacity: 0.95,
       strokeWeight: 5,
       map,
@@ -2010,60 +1814,18 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
   async function drawTrail(points, options = {}) {
     const { autoFit = false, autoPanLive = false, rawPoints = points } = options;
 
-    if (leafletMapRef.current) {
-      if (!Array.isArray(points) || points.length < 2) {
-        if (leafletPolyRef.current.main) {
-          leafletMapRef.current.removeLayer(leafletPolyRef.current.main);
-          leafletPolyRef.current.main = null;
-        }
-      } else {
-        const latLngs = [];
-        points.forEach((p) => {
-          const lat = Number(p.lat);
-          const lng = Number(p.lng);
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-          if (latLngs.length === 0) {
-            latLngs.push([lat, lng]);
-            return;
-          }
-          const last = latLngs[latLngs.length - 1];
-          const R = 6371000;
-          const dLat = ((lat - last[0]) * Math.PI) / 180;
-          const dLng = ((lng - last[1]) * Math.PI) / 180;
-          const a =
-            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos((last[0] * Math.PI) / 180) *
-              Math.cos((lat * Math.PI) / 180) *
-              Math.sin(dLng / 2) *
-              Math.sin(dLng / 2);
-          const dist = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-          if (dist >= 12) {
-            latLngs.push([lat, lng]);
-          }
-        });
-
-        if (latLngs.length >= 2) {
-          if (leafletPolyRef.current.main) {
-            leafletMapRef.current.removeLayer(leafletPolyRef.current.main);
-          }
-          leafletPolyRef.current.main = L.polyline(latLngs, {
-            color: "#ef4444",
-            weight: 5,
-            opacity: 0.85,
-          }).addTo(leafletMapRef.current);
-
-          if (autoFit || !userAdjustedViewportRef.current) {
-            withProgrammaticViewport(() => {
-              leafletMapRef.current.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
-            });
-          }
-        }
-      }
-      syncStartMarker(points);
+    if (!gMapRef.current || !window.google?.maps) {
+      const hasMoved = hasConfirmedMovement(points);
+      const km = calcTrustedKm(points, [], hasMoved);
+      updateDistanceStats(km, Array.isArray(points) ? points.length : 0, {
+        source: "google-filtered-gps",
+        visualRouteKm: 0,
+        gpsKm: calcFilteredKm(points),
+        routeMode,
+      });
+      return;
     }
-
-    if (!gMapRef.current || !window.google?.maps) return;
     const G   = window.google.maps;
     const map = gMapRef.current;
     if (!Array.isArray(points) || points.length === 0) {
@@ -2079,7 +1841,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     }
     const displaySourcePoints = buildDisplayRoutePoints(rawPoints, points);
     const hasMoved = hasConfirmedMovement(points);
-    const shouldDrawLine = hasMoved && displaySourcePoints.length >= 2;
+    const shouldDrawLine = displaySourcePoints.length >= 2;
     const requestSeq = ++drawRequestSeqRef.current;
     const lineStyle = getLineStyle(routeMode);
     let roadSourcePoints =
@@ -2183,10 +1945,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 
     const filteredKm = calcFilteredKm(points);
     const visualRouteKm = shouldDrawLine && path.length >= 2 ? calcKm(path) : 0;
-
-    // If user has not physically moved, distance is 0.
-    // When user moves, use filteredKm to exclude indoor drift at stops.
-    const km = !hasMoved ? 0 : (filteredKm > 0 ? filteredKm : visualRouteKm);
+    const km = calcTrustedKm(points, shouldDrawLine ? path : [], hasMoved);
 
     updateDistanceStats(km, points.length, {
       source: routeMode === ROUTE_MODE_ROAD ? "map-road-route" : "map-raw-gps",
@@ -2272,14 +2031,12 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     };
 
     try {
-      const result = await requestDistance(
-        hasPunchedOut ? "/location/mapbox-distance" : "/location/travel-distance"
-      );
+      const result = await requestDistance("/location/mapbox-distance");
       const roadKm = Number(result.totalKm);
       setRoadTravel({
         totalKm: Number.isFinite(roadKm) ? roadKm : null,
         segmentCount: Number(result.segmentCount || result.segments?.length || 0),
-        source: result.source || (hasPunchedOut ? "mapbox" : "google-road"),
+        source: result.source || "mapbox",
         status: result.status || null,
         quality: result.quality || null,
         confidence: result.confidence ?? null,
@@ -2287,24 +2044,22 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         loading: false,
       });
     } catch {
-      if (hasPunchedOut) {
-        try {
-          const fallback = await requestDistance("/location/travel-distance");
-          const fallbackKm = Number(fallback.totalKm);
-          setRoadTravel({
-            totalKm: Number.isFinite(fallbackKm) ? fallbackKm : null,
-            segmentCount: Number(fallback.segmentCount || fallback.segments?.length || 0),
-            source: fallback.source || "google-road",
-            status: "mapbox_fallback",
-            quality: null,
-            confidence: null,
-            mapboxConfigured: false,
-            loading: false,
-          });
-          return;
-        } catch {
-          // Keep the UI usable even if both distance services fail.
-        }
+      try {
+        const fallback = await requestDistance("/location/travel-distance");
+        const fallbackKm = Number(fallback.totalKm);
+        setRoadTravel({
+          totalKm: Number.isFinite(fallbackKm) ? fallbackKm : null,
+          segmentCount: Number(fallback.segmentCount || fallback.segments?.length || 0),
+          source: fallback.source || "google-road",
+          status: "mapbox_fallback",
+          quality: null,
+          confidence: null,
+          mapboxConfigured: false,
+          loading: false,
+        });
+        return;
+      } catch {
+        // Keep the UI usable even if both distance services fail.
       }
 
       setRoadTravel({
@@ -2318,7 +2073,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         loading: false,
       });
     }
-  }, [userId, selectedDate, hasPunchedOut]);
+  }, [userId, selectedDate]);
 
   const fetchTotalKm = useCallback(async () => {
     if (!userId) return;
@@ -2331,7 +2086,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 
       if (!res.ok) {
         if (allPtsRef.current.length >= 2) {
-          updateDistanceStats(calcFilteredKm(allPtsRef.current) || calcKm(allPtsRef.current), allPtsRef.current.length);
+          updateDistanceStats(calcTrustedKm(allPtsRef.current), allPtsRef.current.length);
         }
         return;
       }
@@ -2341,7 +2096,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
       if (Number(dbKm) > 0 || Number(dbPoints) > 0) {
         updateDistanceStats(Math.round(Number(dbKm) * 1000) / 1000, Number(dbPoints) || allPtsRef.current.length);
       } else if (allPtsRef.current.length >= 2) {
-        updateDistanceStats(calcFilteredKm(allPtsRef.current) || calcKm(allPtsRef.current), allPtsRef.current.length);
+        updateDistanceStats(calcTrustedKm(allPtsRef.current), allPtsRef.current.length);
       }
     } catch { /* non-fatal */ }
   }, [userId, selectedDate, updateDistanceStats]);
@@ -2386,6 +2141,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         visitsRef.current,
         punchInLocationRef.current
       );
+      const rawDisplayTrail = buildDisplayRoutePoints(rawAfterPunchIn, visitFallbackTrail);
 
       console.log(
         `[AdminMap] DB points: raw=${raw.length} afterPunchIn=${rawAfterPunchIn.length} cleaned=${cleaned.length} sparse=${sparseCleaned.length} visitFallback=${visitFallbackTrail.length}`
@@ -2398,7 +2154,9 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
         ? visitFallbackTrail
         : sparseCleaned.length > 0
           ? sparseCleaned
-          : visitFallbackTrail;
+          : rawDisplayTrail.length > 0
+            ? rawDisplayTrail
+            : visitFallbackTrail;
 
       if (baseTrail.length > 0) {
         const merged = ensureTrailStartsAtPunchIn(
@@ -2410,10 +2168,13 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
             appendSequentialPoint(merged, lp);
           }
         }
-        const finalTrail = cleanPoints(merged, {
+        let finalTrail = cleanPoints(merged, {
           allowSparse: shouldUseVisitFallback,
           preserveDetail: preserveDetail && !shouldUseVisitFallback,
         });
+        if (finalTrail.length < 2 && rawDisplayTrail.length >= 2) {
+          finalTrail = ensureTrailStartsAtPunchIn(rawDisplayTrail, punchInLocationRef.current);
+        }
         allPtsRef.current = finalTrail;
         drawTrail(finalTrail, { autoFit, autoPanLive: false, rawPoints: rawAfterPunchIn });
         console.log(`[AdminMap] âœ… Trail: ${finalTrail.length} points â€” ${calcKm(finalTrail).toFixed(3)} km`);
@@ -2479,7 +2240,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     if (finalTrail.length >= 2) {
       allPtsRef.current = finalTrail;
       drawTrail(finalTrail, { autoFit: true, autoPanLive: false });
-      updateDistanceStats(calcKm(finalTrail), finalTrail.length);
+      updateDistanceStats(calcTrustedKm(finalTrail), finalTrail.length);
     } else {
       syncEndMarker(finalTrail);
     }
@@ -2497,7 +2258,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
     if (finalTrail.length >= 2) {
       allPtsRef.current = finalTrail;
       drawTrail(finalTrail, { autoFit: true, autoPanLive: false });
-      updateDistanceStats(calcKm(finalTrail), finalTrail.length);
+      updateDistanceStats(calcTrustedKm(finalTrail), finalTrail.length);
       return;
     }
 

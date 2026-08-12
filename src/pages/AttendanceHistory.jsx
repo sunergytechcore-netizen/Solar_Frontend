@@ -158,19 +158,37 @@ export default function AttendanceHistory() {
           if (!date) return row;
 
           const params = new URLSearchParams({ salesmanId: targetUserId, date }).toString();
+          const hasPunchOut = Boolean(row?.punchOut?.time);
 
           try {
-            const distanceRes = await fetchAPI(`/location/travel-distance?${params}`);
+            const distanceRes = await fetchAPI(
+              `${hasPunchOut ? "/location/mapbox-distance" : "/location/travel-distance"}?${params}`
+            );
             const data = distanceRes?.data || distanceRes?.result || distanceRes;
             const roadKm = Number(data?.totalKm || 0);
             if (Number.isFinite(roadKm) && roadKm > 0) {
               return {
                 ...row,
                 km: roadKm,
-                kmSource: "road-route",
+                kmSource: hasPunchOut ? "mapbox" : "road-route",
               };
             }
           } catch {}
+
+          if (hasPunchOut) {
+            try {
+              const distanceRes = await fetchAPI(`/location/travel-distance?${params}`);
+              const data = distanceRes?.data || distanceRes?.result || distanceRes;
+              const roadKm = Number(data?.totalKm || 0);
+              if (Number.isFinite(roadKm) && roadKm > 0) {
+                return {
+                  ...row,
+                  km: roadKm,
+                  kmSource: "road-route",
+                };
+              }
+            } catch {}
+          }
 
           try {
             const gpsRes = await fetchAPI(`/location/distance?${params}`);
@@ -326,7 +344,11 @@ export default function AttendanceHistory() {
                         <Typography sx={{ fontWeight: 900, lineHeight: 1 }}>{km.toFixed(2)}</Typography>
                         {row?.kmSource && (
                           <Typography sx={{ color: "#94a3b8", fontSize: "0.68rem", mt: 0.25 }}>
-                            {row.kmSource === "gps" ? "GPS verified" : "Road route"}
+                            {row.kmSource === "gps"
+                              ? "GPS verified"
+                              : row.kmSource === "mapbox"
+                                ? "Mapbox route"
+                                : "Road route"}
                           </Typography>
                         )}
                       </Box>

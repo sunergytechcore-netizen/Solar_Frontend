@@ -21,19 +21,8 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GoogleMap, MarkerF, useJsApiLoader } from '@react-google-maps/api';
 
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl:       'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl:     'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-});
-
 // ─── Constants ────────────────────────────────────────────────────────────────
-const BASE_URL  = 'https://solar-backend-2-r6k9.onrender.com/api/v1';
+const BASE_URL  = 'http://localhost:9001/api/v1';
 const PRIMARY   = '#4569ea';
 const SECONDARY = '#1a237e';
 const SUCCESS   = '#4caf50';
@@ -47,7 +36,7 @@ const getToken = () =>
   localStorage.getItem('accessToken') || '';
 
 // ─── Haversine distance (km) — defined at module level, reused anywhere ───────
-const GKEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0';
+const GKEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || 'AIzaSyBItE5PzCbzz2cVJVxtPy0MEoTdzbFEdxA';
 
 async function getRoadDistanceKm(lat1, lng1, lat2, lng2) {
   try {

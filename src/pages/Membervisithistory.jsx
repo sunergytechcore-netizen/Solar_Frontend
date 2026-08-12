@@ -19,9 +19,9 @@ import { useAuth } from "../contexts/AuthContext";
 import { useSocket } from "../utils/Usesocket.js";
 import LiveTrackingMap from "../utils/Livetrackmap.jsx";
 
-const BASE_URL = "https://solar-backend-2-r6k9.onrender.com/api/v1";
+const BASE_URL = "http://localhost:9001/api/v1";
 const BACKEND_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
-const GKEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "AIzaSyCqM7uF9c0ZMQjdssHqSMJJ3mBcmz5RNS0";
+const GKEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "AIzaSyBItE5PzCbzz2cVJVxtPy0MEoTdzbFEdxA";
 const PHOTO_BACKEND_ORIGINS = [
   BACKEND_ORIGIN,
 ].filter((origin, index, list) => origin && list.indexOf(origin) === index);
@@ -1649,27 +1649,29 @@ export default function MemberVisitHistory({ userId: propUserId }) {
   const totalDist = mapVisibleVisits.reduce((s, v) => s + (v.distanceFromPreviousKm ?? v.distance ?? 0), 0);
   const roadDistanceKm = hasSelectedDayPunchIn ? Number(roadDistance?.totalKm || 0) : 0;
   const isMapboxDistance = roadDistance?.source === "mapbox";
-  const isGpsFallbackDistance = roadDistance?.source === "gps-fallback" || roadDistance?.fallback;
+  const isGpsFallbackDistance =
+    roadDistance?.source === "gps-fallback" ||
+    roadDistance?.source === "fallback" ||
+    roadDistance?.status === "mapbox_not_configured" ||
+    roadDistance?.fallback;
   const mapDistanceKm = hasSelectedDayPunchIn ? Number(mapDistance?.totalKm || 0) : 0;
   const mapRouteKm = Number(mapDistance?.visualRouteKm || mapDistanceKm || 0);
-  const useMapRouteDistance = !isMapboxDistance && mapRouteKm > 0;
   const gpsDistanceKm = hasSelectedDayPunchIn ? Number(gpsDistance?.totalKm || 0) : 0;
   const shouldShowMovementDistance =
     roadDistanceKm > 0 ||
+    mapRouteKm > 0 ||
+    gpsDistanceKm > 0 ||
     totalDist > 0 ||
     mapVisibleVisits.length > 0 ||
     hasPunchedOut;
-  const displayDistanceKm = isMapboxDistance && roadDistanceKm > 0
+  const hasPayableRoadDistance = roadDistanceKm > 0 && !isGpsFallbackDistance;
+  const displayDistanceKm = hasPayableRoadDistance
     ? roadDistanceKm
-    : roadDistanceKm > 0
-      ? roadDistanceKm
+    : mapRouteKm > 0
+      ? mapRouteKm
       : gpsDistanceKm > 0
         ? gpsDistanceKm
-        : totalDist > 0
-          ? totalDist
-          : shouldShowMovementDistance && useMapRouteDistance
-            ? mapRouteKm
-            : 0;
+        : 0;
   const avgTime = mapVisibleVisits.length
     ? Math.round(mapVisibleVisits.reduce((s, v) => s + (v.timeSpentMinutes || 0), 0) / mapVisibleVisits.length)
     : 0;
@@ -2228,14 +2230,16 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                         {isMapboxDistance && roadDistanceKm > 0
                           ? "Mapbox verified road KM"
                           : isGpsFallbackDistance && roadDistanceKm > 0
-                            ? "GPS fallback distance"
+                            ? "GPS fallback available - not payable"
                             : roadDistanceKm > 0
                               ? "Road distance for petrol"
-                              : totalDist > 0
-                                ? "Visit-to-visit road total"
-                                : shouldShowMovementDistance && useMapRouteDistance
-                                  ? "Shown red route KM"
-                                  : "No visit movement"}
+                              : mapRouteKm > 0
+                                ? "Live route estimate from map trail"
+                                : gpsDistanceKm > 0
+                                  ? "GPS reference only"
+                              : shouldShowMovementDistance
+                                ? "Pending payable KM verification"
+                                : "No visit movement"}
                       </Typography>
                       {isMapboxDistance && roadDistance?.quality && (
                         <Typography sx={{ fontSize: "0.65rem", color: "#16a34a", mt: 0.25 }}>
@@ -2245,22 +2249,22 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                       )}
                       {isGpsFallbackDistance && roadDistanceKm > 0 && (
                         <Typography sx={{ fontSize: "0.65rem", color: WARNING, mt: 0.25 }}>
-                          Road API unavailable. Showing GPS estimate.
+                          Road API unavailable. GPS estimate is reference only.
                         </Typography>
                       )}
                       {gpsDistanceKm >= 0.05 && (
                         <Typography sx={{ fontSize: "0.65rem", color: "#64748b", mt: 0.25 }}>
-                          GPS verified: {gpsDistanceKm.toFixed(1)} km
+                          GPS reference only: {gpsDistanceKm.toFixed(1)} km
                         </Typography>
                       )}
                       {mapRouteKm >= 0.05 && (
                         <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.7), mt: 0.25 }}>
-                          Map route: {mapRouteKm.toFixed(1)} km
+                          Map route reference: {mapRouteKm.toFixed(1)} km
                         </Typography>
                       )}
                       {totalDist >= 0.05 && (
                         <Typography sx={{ fontSize: "0.65rem", color: alpha(PRIMARY, 0.6), mt: 0.25 }}>
-                          Visit-to-visit road total: {totalDist.toFixed(1)} km
+                          Visit-to-visit reference: {totalDist.toFixed(1)} km
                         </Typography>
                       )}
                     </>
@@ -2760,4 +2764,3 @@ export default function MemberVisitHistory({ userId: propUserId }) {
     </>
   );
 }
-

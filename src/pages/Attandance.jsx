@@ -42,7 +42,7 @@ import {
 import { useSocket } from "../utils/Usesocket.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const API       = "https://solar-backend-2-r6k9.onrender.com";
+const API       = "http://localhost:9001";
 const PRIMARY   = "#4569ea";
 const SECONDARY = "#1a237e";
 const SUCCESS   = "#22c55e";
@@ -658,22 +658,29 @@ const LoadingSkeleton = () => (
 
 // ─── getPeriodDates ───────────────────────────────────────────────────────────
 const getPeriodDates = (period) => {
+  const toLocalApiDate = (date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+
   const now = new Date();
   if (period === "Today") {
     const s = new Date(now); s.setHours(0, 0, 0, 0);
     const e = new Date(now); e.setHours(23, 59, 59, 999);
-    return { startDate: s.toISOString().split("T")[0], endDate: e.toISOString().split("T")[0] };
+    return { startDate: toLocalApiDate(s), endDate: toLocalApiDate(e) };
   }
   if (period === "This Week") {
     const day = now.getDay();
     const s = new Date(now); s.setDate(now.getDate() - day); s.setHours(0, 0, 0, 0);
     const e = new Date(now); e.setHours(23, 59, 59, 999);
-    return { startDate: s.toISOString().split("T")[0], endDate: e.toISOString().split("T")[0] };
+    return { startDate: toLocalApiDate(s), endDate: toLocalApiDate(e) };
   }
   if (period === "This Month") {
     const s = new Date(now.getFullYear(), now.getMonth(), 1);
     const e = new Date(now); e.setHours(23, 59, 59, 999);
-    return { startDate: s.toISOString().split("T")[0], endDate: e.toISOString().split("T")[0] };
+    return { startDate: toLocalApiDate(s), endDate: toLocalApiDate(e) };
   }
   return {};
 };
@@ -729,11 +736,18 @@ export default function Attendance() {
   // ── FIX 1: Separate calendar attendance state ─────────────────────────────
   const [calendarAttendances, setCalendarAttendances] = useState([]);
 
+  const toLocalApiDate = useCallback((date) => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }, []);
+
   const fetchCalendarMonth = useCallback(async (monthDate) => {
     const y         = monthDate.getFullYear();
     const m         = monthDate.getMonth();
-    const startDate = new Date(y, m, 1).toISOString().split("T")[0];
-    const endDate   = new Date(y, m + 1, 0).toISOString().split("T")[0];
+    const startDate = toLocalApiDate(new Date(y, m, 1));
+    const endDate   = toLocalApiDate(new Date(y, m + 1, 0));
     try {
       const token = localStorage.getItem("token");
       const res   = await axios.get(`${API}/api/v1/attendance`, {
@@ -753,7 +767,7 @@ export default function Attendance() {
     } catch (e) {
       console.error("Calendar month fetch failed:", e.message);
     }
-  }, [paramUserId, isTeam, user]);
+  }, [paramUserId, isTeam, toLocalApiDate, user]);
 
   // Re-fetch calendar whenever the displayed month changes
   useEffect(() => {

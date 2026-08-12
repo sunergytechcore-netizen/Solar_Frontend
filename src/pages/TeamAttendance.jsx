@@ -21,7 +21,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import LiveTrackMap from "../utils/Livetrackmap";
 
-const API = "https://solar-backend-2-r6k9.onrender.com";
+const API = "http://localhost:9001";
 
 const avatarColors = [
   "#4569ea", "#7c3aed", "#0ea5e9", "#f59e0b",
@@ -523,8 +523,6 @@ const MemberCard = ({ member }) => {
                 <Typography sx={{ fontSize: "0.86rem", color: "#1d4ed8", fontWeight: 900 }}>
                   {typeof member.petrolKm === "number" && member.petrolKm > 0
                     ? member.petrolKm.toFixed(2)
-                    : typeof member.payableKm === "number"
-                    ? member.payableKm.toFixed(2)
                     : "--"} km
                 </Typography>
                 {member.reviewFlags > 0 && (
@@ -834,12 +832,19 @@ const TeamAttendance = () => {
             }
           }
 
+          const distanceSource = roadDistance.source || (isPunchedOut ? "mapbox" : "google-road");
+          const isGpsFallbackDistance =
+            distanceSource === "fallback" ||
+            distanceSource === "gps-fallback" ||
+            roadDistance.status === "mapbox_not_configured" ||
+            roadDistance.fallback;
+
           distanceMap[uid] = {
-            petrolKm: Number(roadDistance.totalKm || 0),
+            petrolKm: isGpsFallbackDistance ? 0 : Number(roadDistance.totalKm || 0),
             payableKm: Number(distance.payableKm || 0),
             rawKm: Number(distance.rawKm || 0),
-            reviewFlags: Array.isArray(distance.flags) ? distance.flags.length : 0,
-            distanceSource: roadDistance.source || (isPunchedOut ? "mapbox" : "google-road"),
+            reviewFlags: (Array.isArray(distance.flags) ? distance.flags.length : 0) + (isGpsFallbackDistance ? 1 : 0),
+            distanceSource,
             distanceQuality: roadDistance.quality || null,
           };
         } catch (e) {
