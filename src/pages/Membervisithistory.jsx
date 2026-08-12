@@ -19,7 +19,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useSocket } from "../utils/Usesocket.js";
 import LiveTrackingMap from "../utils/Livetrackmap.jsx";
 
-const BASE_URL = "http://localhost:9001/api/v1";
+const BASE_URL = "https://solar-backend-2-r6k9.onrender.com/api/v1";
 const BACKEND_ORIGIN = BASE_URL.replace(/\/api\/v1\/?$/, "");
 const GKEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "AIzaSyBItE5PzCbzz2cVJVxtPy0MEoTdzbFEdxA";
 const PHOTO_BACKEND_ORIGINS = [

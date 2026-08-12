@@ -22,7 +22,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { GoogleMap, MarkerF, useJsApiLoader } from '@react-google-maps/api';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const BASE_URL  = 'http://localhost:9001/api/v1';
+const BASE_URL  = 'https://solar-backend-2-r6k9.onrender.com/api/v1';
 const PRIMARY   = '#4569ea';
 const SECONDARY = '#1a237e';
 const SUCCESS   = '#4caf50';

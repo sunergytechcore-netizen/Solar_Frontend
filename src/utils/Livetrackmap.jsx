@@ -22,7 +22,7 @@ import {
 import { useSocket } from "./Usesocket.js";
 import { toast } from "../components/useToast.jsx";
 
-const API  = "http://localhost:9001";
+const API  = "https://solar-backend-2-r6k9.onrender.com";
 const GKEY = process.env.REACT_APP_GOOGLE_MAPS_API_KEY || "AIzaSyBItE5PzCbzz2cVJVxtPy0MEoTdzbFEdxA";
 
 const MIN_MOVE_METRES = 12;
