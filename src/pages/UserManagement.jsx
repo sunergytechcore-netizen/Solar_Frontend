@@ -1033,20 +1033,6 @@ const MobileUserCard = ({
                   }}
                 />
               )}
-              {canAssign && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<PersonAdd sx={{ ml: 1 }} />}
-                  onClick={() => onAssign(user)}
-                  sx={{
-                    flex: 1,
-                    borderColor: "#00bcd4",
-                    color: "#00bcd4",
-                    fontSize: "0.7rem",
-                  }}
-                />
-              )}
               {canViewPassword && (
                 <Button
                   size="small"
@@ -3204,7 +3190,6 @@ const UserManagement = () => {
                       <TableCell sx={{ fontWeight: 700 }}>Contact</TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>Role</TableCell>
                       <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>Manager</TableCell>
                       <TableCell sx={{ fontWeight: 700 }} align="center">
                         Actions
                       </TableCell>
@@ -3217,10 +3202,6 @@ const UserManagement = () => {
                         const roleConfig = ROLE_CONFIG[user.role] || ROLE_CONFIG.TEAM;
                         const statusConfig = STATUS_CONFIG[user.status] || STATUS_CONFIG.active;
                         const canEdit = canEditUser(user);
-                        const canAssign =
-                          user.role === "TEAM" &&
-                          ["ZSM", "ASM", "Head_office"].includes(userRole) &&
-                          !user.supervisor;
                         const canView = canViewPassword;
                         const canDelete = canDeleteUsers && user.role !== "Head_office";
 
@@ -3297,33 +3278,6 @@ const UserManagement = () => {
                                   </Tooltip>
                                 )}
                               </Stack>
-                            </TableCell>
-                            <TableCell>
-                              {user.supervisor ? (
-                                <Chip
-                                  label="Assigned"
-                                  size="small"
-                                  color="success"
-                                  variant="outlined"
-                                />
-                              ) : canAssign ? (
-                                <Button
-                                  size="small"
-                                  variant="outlined"
-                                  startIcon={<PersonAdd />}
-                                  onClick={() => {
-                                    setUserToAssign(user);
-                                    setAssignDialogOpen(true);
-                                  }}
-                                  sx={{ borderColor: PRIMARY_COLOR, color: PRIMARY_COLOR }}
-                                >
-                                  Assign
-                                </Button>
-                              ) : (
-                                <Typography variant="caption" color="text.disabled">
-                                  N/A
-                                </Typography>
-                              )}
                             </TableCell>
                             <TableCell align="center">
                               <Stack direction="row" spacing={1} justifyContent="center">
