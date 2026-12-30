@@ -9,22 +9,26 @@ import {
   Box, Typography, Avatar, Chip, TextField, InputAdornment, Button,
   IconButton, Tooltip, LinearProgress, Divider, CircularProgress,
   Dialog, DialogContent, DialogTitle, DialogActions,
-  Switch, FormControlLabel,
+  Switch, FormControlLabel, Skeleton, Menu, MenuItem, ListItemIcon, ListItemText,
 } from "@mui/material";
+import PageSkeleton from "../components/PageSkeleton";
 import {
   Search, Refresh, AccessTime, CheckCircle, Cancel, LocationOn, Person,
   BatteryChargingFull, BatteryAlert, Battery20, Battery50, Battery80,
-  CalendarToday, Celebration, Settings,
+  CalendarToday, Celebration, Settings, Download, TableView, PictureAsPdf,
+  KeyboardArrowDown,
 } from "@mui/icons-material";
 import axios from "axios";
+import * as XLSX from "xlsx";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import LiveTrackMap from "../utils/Livetrackmap";
+import BrandLogo from "../assets/youme-solar-logo.png";
 
 const API = "https://solar-backend-2-r6k9.onrender.com";
 
 const avatarColors = [
-  "#4569ea", "#7c3aed", "#0ea5e9", "#f59e0b",
+  "#4F7CC3", "#7c3aed", "#0ea5e9", "#f59e0b",
   "#10b981", "#f43f5e", "#8b5cf6", "#06b6d4",
 ];
 const getColor = (name = "") => avatarColors[name.charCodeAt(0) % avatarColors.length];
@@ -328,8 +332,9 @@ const MemberTrailDialog = ({ member, open, onClose }) => {
 
         <Box sx={{ p: 2 }}>
           {mapState.loading && (
-            <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: 420 }}>
-              <CircularProgress sx={{ color: "#4569ea" }} />
+            <Box sx={{ height: 420, display: "flex", flexDirection: "column", gap: 1.5 }}>
+              <Skeleton variant="rounded" height={40} sx={{ borderRadius: "12px" }} />
+              <Skeleton variant="rounded" height={368} sx={{ borderRadius: "14px", flex: 1 }} />
             </Box>
           )}
 
@@ -387,21 +392,22 @@ const MemberCard = ({ member }) => {
     <>
       <Box
         sx={{
-          bgcolor: "#fff",
-          borderRadius: "16px",
-          p: 2.5,
-          boxShadow: "0 1px 8px rgba(0,0,0,0.07)",
-          border: isHoliday
-            ? "1.5px solid #d8b4fe"
-            : isActive
-            ? "1.5px solid #bbf7d0"
-            : isPunchedOut
-            ? "1.5px solid #fde68a"
-            : "1.5px solid #fecaca",
-          transition: "box-shadow 0.2s",
+          bgcolor: "#FFFFFF",
+          borderRadius: "18px",
+          p: 2.25,
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+          boxShadow: "0 4px 18px rgba(30, 58, 95, 0.045)",
+          border: "1px solid #E6ECF4",
+          transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease",
           position: "relative",
           overflow: "hidden",
-          "&:hover": { boxShadow: "0 4px 20px rgba(69,105,234,0.13)" },
+          "&:hover": {
+            transform: "translateY(-2px)",
+            boxShadow: "0 10px 28px rgba(79, 124, 195, 0.12)",
+            borderColor: "#D2E1F4",
+          },
         }}
       >
         {/* Live pulse dot */}
@@ -431,16 +437,16 @@ const MemberCard = ({ member }) => {
           >
             {member.avatar}
           </Avatar>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 700, fontSize: "0.92rem", color: "#1e293b", lineHeight: 1.3 }}>
+          <Box sx={{ flex: 1, minWidth: 0, pr: isActive ? 2.5 : 0 }}>
+            <Typography noWrap sx={{ fontWeight: 700, fontSize: "0.92rem", color: "#141C2B", lineHeight: 1.3 }}>
               {member.firstName} {member.lastName}
             </Typography>
-            <Typography sx={{ fontSize: "0.75rem", color: "#64748b", mt: 0.2 }}>
+            <Typography sx={{ fontSize: "0.75rem", color: "#4A596D", mt: 0.2 }}>
               {member.phoneNumber}
             </Typography>
             <Typography
               sx={{
-                fontSize: "0.72rem", color: "#94a3b8", mt: 0.1,
+                fontSize: "0.72rem", color: "#6C7A8E", mt: 0.1,
                 overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
               }}
             >
@@ -455,7 +461,7 @@ const MemberCard = ({ member }) => {
             label={member.role}
             size="small"
             sx={{
-              bgcolor: "#eff6ff", color: "#4569ea", fontWeight: 700,
+              bgcolor: "#eff6ff", color: "#4F7CC3", fontWeight: 700,
               fontSize: "0.68rem", height: 22, border: "1px solid #bfdbfe",
             }}
           />
@@ -464,48 +470,50 @@ const MemberCard = ({ member }) => {
 
         <Divider sx={{ mb: 1.5, borderColor: "#f1f5f9" }} />
 
+        {/* Body section (flexGrow so battery & buttons align identically across every card) */}
+        <Box sx={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 1.5 }}>
         {/* Punch info */}
         {isHoliday ? (
           <Box
             sx={{
-              display: "flex", flexDirection: "column", gap: 0.6,
-              bgcolor: "#faf5ff", borderRadius: "10px", px: 1.5, py: 1.25,
-              border: "1px solid #e9d5ff",
+              display: "flex", flexDirection: "column", gap: 0.5,
+              bgcolor: "#F5F0FC", borderRadius: "12px", px: 1.5, py: 1.25,
+              border: "1px solid #E5D9F5",
             }}
           >
-            <Typography sx={{ fontSize: "0.8rem", color: "#7e22ce", fontWeight: 700 }}>
+            <Typography sx={{ fontSize: "0.8rem", color: "#7E56B2", fontWeight: 700 }}>
               Holiday on this date
             </Typography>
-            <Typography sx={{ fontSize: "0.76rem", color: "#6b21a8" }}>
+            <Typography sx={{ fontSize: "0.76rem", color: "#6B4C9A" }}>
               {member.holidayReason || "Office holiday"}
             </Typography>
           </Box>
         ) : member.punchedIn ? (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.8 }}>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
-              <AccessTime sx={{ fontSize: "0.9rem", color: "#22c55e" }} />
-              <Typography sx={{ fontSize: "0.78rem", color: "#475569" }}>
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 0.85 }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+              <AccessTime sx={{ fontSize: "0.9rem", color: "#43976B" }} />
+              <Typography sx={{ fontSize: "0.78rem", color: "#4A596D" }}>
                 <b>In:</b>{" "}
-                <span style={{ color: "#16a34a", fontWeight: 600 }}>{member.punchInTime}</span>
+                <span style={{ color: "#43976B", fontWeight: 600 }}>{member.punchInTime}</span>
               </Typography>
               {member.punchOutTime && (
                 <>
-                  <Box sx={{ mx: 0.5, color: "#cbd5e1" }}>•</Box>
-                  <AccessTime sx={{ fontSize: "0.9rem", color: "#f59e0b" }} />
-                  <Typography sx={{ fontSize: "0.78rem", color: "#475569" }}>
+                  <Box sx={{ mx: 0.25, color: "#CBD6E4" }}>•</Box>
+                  <AccessTime sx={{ fontSize: "0.9rem", color: "#C98A45" }} />
+                  <Typography sx={{ fontSize: "0.78rem", color: "#4A596D" }}>
                     <b>Out:</b>{" "}
-                    <span style={{ color: "#d97706", fontWeight: 600 }}>{member.punchOutTime}</span>
+                    <span style={{ color: "#C98A45", fontWeight: 600 }}>{member.punchOutTime}</span>
                   </Typography>
                 </>
               )}
             </Box>
 
             {member.totalHours && (
-              <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
-                <AccessTime sx={{ fontSize: "0.9rem", color: "#4569ea" }} />
-                <Typography sx={{ fontSize: "0.78rem", color: "#475569" }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                <AccessTime sx={{ fontSize: "0.9rem", color: "#4F7CC3" }} />
+                <Typography sx={{ fontSize: "0.78rem", color: "#4A596D" }}>
                   <b>Duration:</b>{" "}
-                  <span style={{ color: "#4569ea", fontWeight: 600 }}>{member.totalHours}</span>
+                  <span style={{ color: "#4F7CC3", fontWeight: 600 }}>{member.totalHours}</span>
                 </Typography>
               </Box>
             )}
@@ -513,14 +521,14 @@ const MemberCard = ({ member }) => {
             <Box
               sx={{
                 display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1,
-                bgcolor: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "9px", px: 1.25, py: 0.8,
+                bgcolor: "#F8FAFD", border: "1px solid #E6ECF4", borderRadius: "10px", px: 1.25, py: 0.8,
               }}
             >
-              <Typography sx={{ fontSize: "0.76rem", color: "#1e40af", fontWeight: 800 }}>
+              <Typography sx={{ fontSize: "0.74rem", color: "#4A596D", fontWeight: 700 }}>
                 {member.distanceSource === "mapbox" ? "Mapbox KM" : "Petrol KM"}
               </Typography>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                <Typography sx={{ fontSize: "0.86rem", color: "#1d4ed8", fontWeight: 900 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
+                <Typography sx={{ fontSize: "0.82rem", color: "#141C2B", fontWeight: 700 }}>
                   {typeof member.petrolKm === "number" && member.petrolKm > 0
                     ? member.petrolKm.toFixed(2)
                     : "--"} km
@@ -531,33 +539,33 @@ const MemberCard = ({ member }) => {
                     size="small"
                     sx={{
                       height: 20,
-                      bgcolor: "#fffbeb",
-                      color: "#b45309",
-                      border: "1px solid #fde68a",
+                      bgcolor: "#FDEED9",
+                      color: "#C98A45",
+                      border: "1px solid #F5DCBC",
                       fontSize: "0.64rem",
-                      fontWeight: 800,
+                      fontWeight: 700,
                     }}
                   />
                 )}
               </Box>
             </Box>
             {member.distanceSource === "mapbox" && typeof member.petrolKm === "number" && member.petrolKm > 0 && (
-              <Typography sx={{ mt: 0.75, fontSize: "0.68rem", color: "#16a34a", fontWeight: 700 }}>
+              <Typography sx={{ fontSize: "0.68rem", color: "#43976B", fontWeight: 600 }}>
                 Road matched{member.distanceQuality ? `: ${member.distanceQuality}` : ""}
               </Typography>
             )}
             {typeof member.payableKm === "number" && member.payableKm > 0 && (
-              <Typography sx={{ mt: 0.75, fontSize: "0.68rem", color: "#64748b" }}>
+              <Typography sx={{ fontSize: "0.68rem", color: "#6C7A8E" }}>
                 GPS payable reference: {member.payableKm.toFixed(2)} km
               </Typography>
             )}
 
             {member.location && (
-              <Box sx={{ display: "flex", alignItems: "center", gap: 0.8 }}>
-                <LocationOn sx={{ fontSize: "0.9rem", color: "#f43f5e" }} />
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.6 }}>
+                <LocationOn sx={{ fontSize: "0.92rem", color: "#C9686D", flexShrink: 0 }} />
                 <Typography
                   sx={{
-                    fontSize: "0.78rem", color: "#475569",
+                    fontSize: "0.76rem", color: "#4A596D",
                     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                   }}
                 >
@@ -569,42 +577,25 @@ const MemberCard = ({ member }) => {
         ) : (
           <Box
             sx={{
-              display: "flex", alignItems: "center", gap: 1,
-              bgcolor: "#fef2f2", borderRadius: "8px", px: 1.5, py: 1,
+              display: "flex", alignItems: "center", gap: 0.9,
+              bgcolor: "#FDF2F3", border: "1px solid #F5D5D8", borderRadius: "10px", px: 1.4, py: 1,
             }}
           >
-            <Cancel sx={{ fontSize: "1rem", color: "#ef4444" }} />
-            <Typography sx={{ fontSize: "0.78rem", color: "#dc2626", fontWeight: 500 }}>
+            <Cancel sx={{ fontSize: "1rem", color: "#C9686D" }} />
+            <Typography sx={{ fontSize: "0.78rem", color: "#B05056", fontWeight: 600 }}>
               Not yet punched in today
             </Typography>
           </Box>
         )}
 
-        {/* Battery */}
-        <Box
-          sx={{
-            mt: 1.5, p: 1.25, borderRadius: "10px",
-            bgcolor: battStyle ? battStyle.bg : "#f8fafc",
-            border: `1px solid ${battStyle ? battStyle.border : "#e2e8f0"}`,
-          }}
-        >
-          <Typography
-            sx={{
-              fontSize: "0.65rem", fontWeight: 700, color: "#94a3b8",
-              textTransform: "uppercase", letterSpacing: "0.06em", mb: 0.75,
-            }}
-          >
-            Device Battery
-          </Typography>
-          <BatteryBar percentage={member.batteryPercentage} isCharging={member.isCharging} />
-        </Box>
-
+        {/* Bottom pinned block: Action buttons */}
+        <Box sx={{ mt: "auto" }}>
         {/* Buttons */}
-        <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+        <Box sx={{ display: "flex", gap: 1 }}>
           {/* View Attendance */}
           <Button
             fullWidth
-            variant="contained"
+            variant="outlined"
             size="small"
             onClick={() =>
               navigate(`/attendance/${member.id}`, {
@@ -617,44 +608,45 @@ const MemberCard = ({ member }) => {
                 },
               })
             }
-            startIcon={<AccessTime sx={{ fontSize: "1rem" }} />}
+            startIcon={<AccessTime sx={{ fontSize: "0.95rem" }} />}
             sx={{
-              borderRadius: "10px", py: 1, fontSize: "0.78rem", fontWeight: 700,
-              textTransform: "none",
-              background: "linear-gradient(135deg, #f97316, #ea580c)",
-              boxShadow: "0 3px 12px rgba(249,115,22,0.35)",
-              "&:hover": { background: "linear-gradient(135deg, #ea580c, #c2410c)" },
+              borderRadius: "10px", py: 0.9, fontSize: "0.76rem", fontWeight: 600,
+              textTransform: "none", whiteSpace: "nowrap",
+              bgcolor: "#EDF3FA",
+              color: "#3E68AD",
+              borderColor: "#D2E1F4",
+              boxShadow: "none",
+              "&:hover": { bgcolor: "#DCE8FA", borderColor: "#B7CEF0" },
             }}
           >
             Attendance
           </Button>
 
-      {/* Live Track button — only shown when member has punched in */}
+          {/* Live Track / Map Trail button */}
           <Tooltip title={isActive ? "View live location and older dates" : "View stored map trail by date"}>
             <Button
+              fullWidth
               variant="contained"
               size="small"
               onClick={() => setShowMap(true)}
-              startIcon={<LocationOn sx={{ fontSize: "1rem" }} />}
+              startIcon={<LocationOn sx={{ fontSize: "0.95rem" }} />}
               sx={{
-                borderRadius: "10px", py: 1, fontSize: "0.78rem", fontWeight: 700,
-                textTransform: "none", flexShrink: 0,
-                background: isActive
-                  ? "linear-gradient(135deg, #22c55e, #16a34a)"
-                  : "linear-gradient(135deg, #3b82f6, #2563eb)",
-                boxShadow: isActive
-                  ? "0 3px 12px rgba(34,197,94,0.35)"
-                  : "0 3px 12px rgba(59,130,246,0.35)",
+                borderRadius: "10px", py: 0.9, fontSize: "0.76rem", fontWeight: 600,
+                textTransform: "none", whiteSpace: "nowrap",
+                bgcolor: isActive ? "#43976B" : "#4F7CC3",
+                color: "#FFFFFF",
+                boxShadow: "none",
                 "&:hover": {
-                  background: isActive
-                    ? "linear-gradient(135deg, #16a34a, #15803d)"
-                    : "linear-gradient(135deg, #2563eb, #1d4ed8)",
+                  bgcolor: isActive ? "#357B56" : "#3E68AD",
+                  boxShadow: "none",
                 },
               }}
             >
               {isActive ? "Live Map" : "Map Trail"}
             </Button>
           </Tooltip>
+        </Box>
+        </Box>
         </Box>
       </Box>
 
@@ -687,6 +679,8 @@ const TeamAttendance = () => {
     autoPunchOutEnabled: true,
   });
   const [actionMessage, setActionMessage] = useState({ type: "", text: "" });
+  const [downloadAnchor, setDownloadAnchor] = useState(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const loadAttendanceSettings = useCallback(async () => {
     try {
@@ -819,16 +813,27 @@ const TeamAttendance = () => {
               ? (roadResult.value.data?.data || roadResult.value.data?.result || roadResult.value.data || {})
               : {};
 
-          if (isPunchedOut && roadResult.status !== "fulfilled") {
+          const isMapboxFallback =
+            isPunchedOut &&
+            (roadResult.status !== "fulfilled" ||
+              roadDistance.status === "mapbox_not_configured" ||
+              roadDistance.mapboxConfigured === false ||
+              roadDistance.fallback);
+
+          if (isMapboxFallback) {
             try {
               const fallback = await axios.get(`${API}/api/v1/location/travel-distance`, {
                 headers,
                 params: { salesmanId: uid, date: selectedDate },
               });
-              roadDistance = fallback.data?.data || fallback.data?.result || fallback.data || {};
-              roadDistance.source = roadDistance.source || "google-road";
+              const fbData = fallback.data?.data || fallback.data?.result || fallback.data || {};
+              if (Number(fbData.totalKm || 0) > 0 || roadResult.status !== "fulfilled") {
+                roadDistance = { ...fbData, source: fbData.source || "google-road" };
+              }
             } catch {
-              roadDistance = {};
+              if (roadResult.status !== "fulfilled") {
+                roadDistance = {};
+              }
             }
           }
 
@@ -839,8 +844,13 @@ const TeamAttendance = () => {
             roadDistance.status === "mapbox_not_configured" ||
             roadDistance.fallback;
 
+          const resolvedPetrolKm =
+            !isGpsFallbackDistance && Number(roadDistance.totalKm || 0) > 0
+              ? Number(roadDistance.totalKm || 0)
+              : Number(distance.payableKm || roadDistance.totalKm || 0);
+
           distanceMap[uid] = {
-            petrolKm: isGpsFallbackDistance ? 0 : Number(roadDistance.totalKm || 0),
+            petrolKm: resolvedPetrolKm,
             payableKm: Number(distance.payableKm || 0),
             rawKm: Number(distance.rawKm || 0),
             reviewFlags: (Array.isArray(distance.flags) ? distance.flags.length : 0) + (isGpsFallbackDistance ? 1 : 0),
@@ -985,24 +995,402 @@ const TeamAttendance = () => {
     }
   };
 
-  const filtered = team.filter((m) => {
-    const matchSearch = `${m.firstName} ${m.lastName} ${m.phoneNumber} ${m.email}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
-    const matchFilter =
-      filter === "all"
-        ? true
-        : filter === "holiday"
-        ? m.status === "holiday"
-        : filter === "in"
-        ? m.punchedIn && !m.punchOutTime
-        : filter === "out"
-        ? !!m.punchOutTime
-        : filter === "low"
-        ? m.batteryPercentage !== null && m.batteryPercentage <= 20
-        : !m.punchedIn;
-    return matchSearch && matchFilter;
-  });
+  const getMemberStatusRank = (m) => {
+    if (m.punchedIn && !m.punchOutTime) return 0; // Active / Punched In first
+    if (m.punchOutTime) return 1;                 // Punched Out second
+    if (m.status === "holiday") return 2;         // Holiday third
+    return 3;                                     // Not Punched In / Absent last
+  };
+
+  const sortMembers = (list) =>
+    [...list].sort((a, b) => {
+      const rankDiff = getMemberStatusRank(a) - getMemberStatusRank(b);
+      if (rankDiff !== 0) return rankDiff;
+      const nameA = `${a.firstName || ""} ${a.lastName || ""}`.trim().toLowerCase();
+      const nameB = `${b.firstName || ""} ${b.lastName || ""}`.trim().toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+
+  const getStatusLabel = (m) => {
+    if (m.punchedIn && !m.punchOutTime) return "Punched In (Active)";
+    if (m.punchOutTime) return "Punched Out";
+    if (m.status === "holiday") return "Holiday";
+    return "Not Punched In";
+  };
+
+  const escapeHtml = (value) =>
+    String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const getLogoDataUrl = async () => {
+    try {
+      const response = await fetch(BrandLogo);
+      const blob = await response.blob();
+      return await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result || BrandLogo);
+        reader.onerror = () => resolve(BrandLogo);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return BrandLogo;
+    }
+  };
+
+  const handleDownloadExcel = () => {
+    setDownloadAnchor(null);
+    const sortedTeam = sortMembers(team);
+    const punchedList = sortedTeam.filter((m) => m.punchedIn || m.punchOutTime);
+    const attendanceRate = team.length
+      ? `${Math.round(((punchedInCount + punchedOutCount) / team.length) * 100)}%`
+      : "0%";
+
+    const toRow = (m, idx) => ({
+      "#": idx + 1,
+      Name: `${m.firstName || ""} ${m.lastName || ""}`.trim(),
+      Role: m.role || "",
+      Phone: m.phoneNumber || "",
+      Email: m.email || "",
+      Status: getStatusLabel(m),
+      "Punch In": m.punchInTime || "-",
+      "Punch Out": m.punchOutTime || "-",
+      Duration: m.totalHours || "-",
+      "Petrol / Mapbox KM":
+        typeof m.petrolKm === "number" && m.petrolKm > 0 ? Number(m.petrolKm.toFixed(2)) : "-",
+      "GPS Payable KM":
+        typeof m.payableKm === "number" && m.payableKm > 0 ? Number(m.payableKm.toFixed(2)) : "-",
+      Location: m.location || "-",
+      "Holiday Reason": m.status === "holiday" ? m.holidayReason || "Office holiday" : "-",
+    });
+
+    const wb = XLSX.utils.book_new();
+
+    // Sheet 1: Punched In Details
+    const punchedRows = punchedList.length
+      ? punchedList.map(toRow)
+      : [{ Message: "No team members punched in for this date." }];
+    const wsPunched = XLSX.utils.json_to_sheet(punchedRows);
+    wsPunched["!cols"] = [
+      { wch: 5 }, { wch: 24 }, { wch: 12 }, { wch: 15 }, { wch: 28 },
+      { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 18 },
+      { wch: 15 }, { wch: 32 }, { wch: 20 },
+    ];
+    XLSX.utils.book_append_sheet(wb, wsPunched, "Punched In");
+
+    // Sheet 2: Full Team Summary + All Members
+    const summaryRows = [
+      ["You & Me Solar — Team Attendance Report"],
+      ["Selected Date", formatSelectedDateLabel(selectedDate)],
+      ["Generated On", new Date().toLocaleString("en-IN")],
+      [],
+      ["Total Team", team.length],
+      ["Punched In (Active)", punchedInCount],
+      ["Punched Out", punchedOutCount],
+      ["Total Present (In + Out)", punchedInCount + punchedOutCount],
+      ["Holiday", holidayCount],
+      ["Absent / Not Punched In", absentCount],
+      ["Attendance Rate", attendanceRate],
+      [],
+    ];
+    const wsFull = XLSX.utils.aoa_to_sheet(summaryRows);
+    XLSX.utils.sheet_add_json(wsFull, sortedTeam.map(toRow), { origin: "A13" });
+    wsFull["!cols"] = wsPunched["!cols"];
+    XLSX.utils.book_append_sheet(wb, wsFull, "Full Report");
+
+    XLSX.writeFile(wb, `Team_Attendance_${selectedDate}.xlsx`);
+    setActionMessage({ type: "success", text: `Excel downloaded (${punchedList.length} punched in).` });
+  };
+
+  const handleDownloadPdf = async () => {
+    setDownloadAnchor(null);
+    setExportingPdf(true);
+    try {
+      const logoUrl = await getLogoDataUrl();
+      const sortedTeam = sortMembers(team);
+      const punchedList = sortedTeam.filter((m) => m.punchedIn || m.punchOutTime);
+      const notPunchedList = sortedTeam.filter((m) => !m.punchedIn && !m.punchOutTime);
+      const attendanceRate = team.length
+        ? Math.round(((punchedInCount + punchedOutCount) / team.length) * 100)
+        : 0;
+      const dateLabel = formatSelectedDateLabel(selectedDate);
+      const generatedAt = new Date().toLocaleString("en-IN", {
+        day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit",
+      });
+
+      const punchedRowsHtml = punchedList.length
+        ? punchedList
+            .map((m, idx) => {
+              const isStillIn = m.punchedIn && !m.punchOutTime;
+              const statusBg = isStillIn ? "#DDF3E6" : "#FDEED9";
+              const statusFg = isStillIn ? "#2E734E" : "#9E6424";
+              const kmText =
+                typeof m.petrolKm === "number" && m.petrolKm > 0
+                  ? `${m.petrolKm.toFixed(2)} km`
+                  : typeof m.payableKm === "number" && m.payableKm > 0
+                  ? `${m.payableKm.toFixed(2)} km`
+                  : "-";
+              return `
+                <tr>
+                  <td style="text-align:center;">${idx + 1}</td>
+                  <td><strong>${escapeHtml(`${m.firstName || ""} ${m.lastName || ""}`.trim())}</strong></td>
+                  <td>${escapeHtml(m.role || "-")}</td>
+                  <td>${escapeHtml(m.phoneNumber || "-")}</td>
+                  <td>${escapeHtml(m.email || "-")}</td>
+                  <td><span class="badge" style="background:${statusBg};color:${statusFg};">${escapeHtml(isStillIn ? "Punched In" : "Punched Out")}</span></td>
+                  <td>${escapeHtml(m.punchInTime || "-")}</td>
+                  <td>${escapeHtml(m.punchOutTime || "-")}</td>
+                  <td>${escapeHtml(m.totalHours || "-")}</td>
+                  <td>${escapeHtml(kmText)}</td>
+                  <td>${escapeHtml(m.location || "-")}</td>
+                </tr>`;
+            })
+            .join("")
+        : `<tr><td colspan="11" style="text-align:center;padding:22px;color:#6C7A8E;">No team members punched in for ${escapeHtml(dateLabel)}.</td></tr>`;
+
+      const notPunchedRowsHtml = notPunchedList.length
+        ? `
+          <div class="section-title" style="margin-top:24px;">Not Punched In / Holiday (${notPunchedList.length})</div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px;text-align:center;">#</th>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Status</th>
+                <th>Remark</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${notPunchedList
+                .map((m, idx) => {
+                  const isHol = m.status === "holiday";
+                  const statusBg = isHol ? "#F3E8FF" : "#FADCDD";
+                  const statusFg = isHol ? "#7E22CE" : "#A84E53";
+                  return `
+                    <tr>
+                      <td style="text-align:center;">${idx + 1}</td>
+                      <td><strong>${escapeHtml(`${m.firstName || ""} ${m.lastName || ""}`.trim())}</strong></td>
+                      <td>${escapeHtml(m.role || "-")}</td>
+                      <td>${escapeHtml(m.phoneNumber || "-")}</td>
+                      <td>${escapeHtml(m.email || "-")}</td>
+                      <td><span class="badge" style="background:${statusBg};color:${statusFg};">${escapeHtml(isHol ? "Holiday" : "Absent")}</span></td>
+                      <td>${escapeHtml(isHol ? m.holidayReason || "Office holiday" : "Not punched in")}</td>
+                    </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>`
+        : "";
+
+      const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Team Attendance Report - ${escapeHtml(selectedDate)}</title>
+  <style>
+    @page { size: A4 landscape; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #141C2B;
+      margin: 0;
+      padding: 0;
+      background: #fff;
+      font-size: 11px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2px solid #4F7CC3;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand img {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #E6ECF4;
+    }
+    .brand-name { font-size: 20px; font-weight: 800; color: #141C2B; margin: 0; }
+    .brand-sub { font-size: 12px; color: #6C7A8E; margin: 2px 0 0; }
+    .meta { text-align: right; color: #4A596D; font-size: 11px; line-height: 1.6; }
+    .meta strong { color: #141C2B; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      border: 1px solid #E6ECF4;
+      background: #F8FAFD;
+      border-radius: 10px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .kpi-value { font-size: 18px; font-weight: 800; color: #141C2B; }
+    .kpi-label { font-size: 10px; font-weight: 600; color: #6C7A8E; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #141C2B;
+      margin: 8px 0 8px;
+      padding-left: 8px;
+      border-left: 3px solid #4F7CC3;
+    }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    th {
+      background: #EDF3FA;
+      color: #3E5470;
+      font-weight: 700;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      text-align: left;
+      padding: 8px 7px;
+      border: 1px solid #DCE5F0;
+      white-space: nowrap;
+    }
+    td {
+      padding: 7px;
+      border: 1px solid #EBF0F6;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    tbody tr:nth-child(even) { background: #FAFBFD; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .footer {
+      margin-top: 20px;
+      padding-top: 10px;
+      border-top: 1px solid #E6ECF4;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #6C7A8E;
+    }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <img src="${logoUrl}" alt="You & Me Solar Logo" />
+      <div>
+        <h1 class="brand-name">You &amp; Me Solar</h1>
+        <p class="brand-sub">Team Attendance Report</p>
+      </div>
+    </div>
+    <div class="meta">
+      <div><strong>Date:</strong> ${escapeHtml(dateLabel)}</div>
+      <div><strong>Generated:</strong> ${escapeHtml(generatedAt)}</div>
+      <div><strong>Total Punched In:</strong> ${punchedList.length} of ${team.length} members</div>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div class="kpi"><div class="kpi-value">${team.length}</div><div class="kpi-label">Total Team</div></div>
+    <div class="kpi"><div class="kpi-value" style="color:#43976B;">${punchedInCount}</div><div class="kpi-label">Active Now</div></div>
+    <div class="kpi"><div class="kpi-value" style="color:#C98A45;">${punchedOutCount}</div><div class="kpi-label">Punched Out</div></div>
+    <div class="kpi"><div class="kpi-value" style="color:#7E22CE;">${holidayCount}</div><div class="kpi-label">Holiday</div></div>
+    <div class="kpi"><div class="kpi-value" style="color:#C9686D;">${absentCount}</div><div class="kpi-label">Absent</div></div>
+    <div class="kpi"><div class="kpi-value" style="color:#4F7CC3;">${attendanceRate}%</div><div class="kpi-label">Attendance Rate</div></div>
+  </div>
+
+  <div class="section-title">Punched-In Members Full Information (${punchedList.length})</div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:30px;text-align:center;">#</th>
+        <th>Name</th>
+        <th>Role</th>
+        <th>Phone</th>
+        <th>Email</th>
+        <th>Status</th>
+        <th>Punch In</th>
+        <th>Punch Out</th>
+        <th>Duration</th>
+        <th>KM</th>
+        <th>Location</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${punchedRowsHtml}
+    </tbody>
+  </table>
+
+  ${notPunchedRowsHtml}
+
+  <div class="footer">
+    <span>You &amp; Me Solar · Solar Management CRM</span>
+    <span>Confidential Internal Attendance Report</span>
+  </div>
+
+  <script>
+    window.addEventListener('load', function () {
+      setTimeout(function () { window.print(); }, 250);
+    });
+  </script>
+</body>
+</html>`;
+
+      const printWindow = window.open("", "_blank", "width=1200,height=800");
+      if (!printWindow) {
+        setActionMessage({
+          type: "error",
+          text: "Popup blocked. Please allow popups to download the PDF report.",
+        });
+        return;
+      }
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      setActionMessage({ type: "success", text: `PDF report opened (${punchedList.length} punched in).` });
+    } catch (err) {
+      setActionMessage({ type: "error", text: err?.message || "Failed to generate PDF report." });
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const filtered = sortMembers(
+    team.filter((m) => {
+      const matchSearch = `${m.firstName} ${m.lastName} ${m.phoneNumber} ${m.email}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+      const matchFilter =
+        filter === "all"
+          ? true
+          : filter === "holiday"
+          ? m.status === "holiday"
+          : filter === "in"
+          ? m.punchedIn && !m.punchOutTime
+          : filter === "out"
+          ? !!m.punchOutTime
+          : filter === "low"
+          ? m.batteryPercentage !== null && m.batteryPercentage <= 20
+          : !m.punchedIn;
+      return matchSearch && matchFilter;
+    })
+  );
 
   const punchedInCount = team.filter((m) => m.punchedIn && !m.punchOutTime).length;
   const punchedOutCount = team.filter((m) => !!m.punchOutTime).length;
@@ -1013,7 +1401,7 @@ const TeamAttendance = () => {
   ).length;
 
   const filterBtns = [
-    { key: "all", label: "All", count: team.length, color: "#4569ea" },
+    { key: "all", label: "All", count: team.length, color: "#4F7CC3" },
     { key: "in", label: "Active", count: punchedInCount, color: "#22c55e" },
     { key: "out", label: "Punched Out", count: punchedOutCount, color: "#f59e0b" },
     { key: "holiday", label: "Holiday", count: holidayCount, color: "#9333ea" },
@@ -1022,11 +1410,7 @@ const TeamAttendance = () => {
   ];
 
   if (loading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "60vh" }}>
-        <CircularProgress sx={{ color: "#4569ea" }} />
-      </Box>
-    );
+    return <PageSkeleton variant="attendance" />;
   }
 
   return (
@@ -1035,7 +1419,7 @@ const TeamAttendance = () => {
       {/* Header banner */}
       <Box
         sx={{
-          background: "linear-gradient(120deg, #4569ea 0%, #3a5ac8 60%, #6d28d9 100%)",
+          background: "linear-gradient(120deg, #4F7CC3 0%, #3E68AD 60%, #6d28d9 100%)",
           borderRadius: "18px", p: { xs: 2.5, sm: 3 }, mb: 3,
           display: "flex", alignItems: "center", justifyContent: "space-between",
           flexWrap: "wrap", gap: 2, position: "relative", overflow: "hidden",
@@ -1146,6 +1530,66 @@ const TeamAttendance = () => {
               </Button>
             </>
           )}
+          <Button
+            onClick={(e) => setDownloadAnchor(e.currentTarget)}
+            startIcon={exportingPdf ? <CircularProgress size={16} color="inherit" /> : <Download />}
+            endIcon={<KeyboardArrowDown />}
+            disabled={exportingPdf || team.length === 0}
+            sx={{
+              borderRadius: "12px",
+              px: 1.8,
+              py: 1,
+              color: "#fff",
+              border: "1px solid rgba(255,255,255,0.28)",
+              bgcolor: "rgba(255,255,255,0.18)",
+              textTransform: "none",
+              fontWeight: 700,
+              "&:hover": { bgcolor: "rgba(255,255,255,0.28)" },
+              "&.Mui-disabled": { color: "rgba(255,255,255,0.55)" },
+            }}
+          >
+            Download
+          </Button>
+          <Menu
+            anchorEl={downloadAnchor}
+            open={Boolean(downloadAnchor)}
+            onClose={() => setDownloadAnchor(null)}
+            PaperProps={{
+              sx: {
+                mt: 1,
+                minWidth: 210,
+                borderRadius: "14px",
+                border: "1px solid #E6ECF4",
+                boxShadow: "0 16px 36px rgba(20, 28, 43, 0.12)",
+              },
+            }}
+            transformOrigin={{ horizontal: "right", vertical: "top" }}
+            anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
+          >
+            <MenuItem onClick={handleDownloadExcel} sx={{ py: 1.2, px: 2, gap: 1 }}>
+              <ListItemIcon sx={{ minWidth: 32, color: "#43976B" }}>
+                <TableView fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Excel (.xlsx)"
+                secondary="Punched-in & full sheet"
+                primaryTypographyProps={{ fontSize: "0.86rem", fontWeight: 600, color: "#141C2B" }}
+                secondaryTypographyProps={{ fontSize: "0.7rem", color: "#6C7A8E" }}
+              />
+            </MenuItem>
+            <Divider sx={{ my: 0.25 }} />
+            <MenuItem onClick={handleDownloadPdf} sx={{ py: 1.2, px: 2, gap: 1 }}>
+              <ListItemIcon sx={{ minWidth: 32, color: "#C9686D" }}>
+                <PictureAsPdf fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="PDF Report"
+                secondary="With You & Me Solar logo"
+                primaryTypographyProps={{ fontSize: "0.86rem", fontWeight: 600, color: "#141C2B" }}
+                secondaryTypographyProps={{ fontSize: "0.7rem", color: "#6C7A8E" }}
+              />
+            </MenuItem>
+          </Menu>
           <Tooltip title="Refresh attendance">
             <IconButton
               onClick={() => fetchData(false)}
@@ -1178,7 +1622,7 @@ const TeamAttendance = () => {
         }}
       >
         {[
-          { label: "Total", value: team.length, color: "#4569ea", bg: "#eff6ff" },
+          { label: "Total", value: team.length, color: "#4F7CC3", bg: "#eff6ff" },
           { label: "Active Now", value: punchedInCount, color: "#16a34a", bg: "#f0fdf4" },
           { label: "Punched Out", value: punchedOutCount, color: "#d97706", bg: "#fffbeb" },
           { label: "Holiday", value: holidayCount, color: "#9333ea", bg: "#faf5ff" },
@@ -1297,7 +1741,8 @@ const TeamAttendance = () => {
               xs: "1fr", sm: "repeat(2, 1fr)",
               md: "repeat(3, 1fr)", lg: "repeat(4, 1fr)",
             },
-            gap: 2,
+            gap: 2.5,
+            alignItems: "stretch",
           }}
         >
           {filtered.map((member) => (

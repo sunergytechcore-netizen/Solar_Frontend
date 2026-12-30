@@ -5,8 +5,8 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Paper,
+  Skeleton,
   Stack,
   Typography,
   alpha,
@@ -20,7 +20,7 @@ import {
 } from "@mui/icons-material";
 import { useAuth } from "../contexts/AuthContext";
 
-const PRIMARY = "#4569ea";
+const PRIMARY = "#4F7CC3";
 const SUCCESS = "#22c55e";
 const ERROR = "#ef4444";
 const WARNING = "#f59e0b";
@@ -165,8 +165,13 @@ export default function AttendanceHistory() {
               `${hasPunchOut ? "/location/mapbox-distance" : "/location/travel-distance"}?${params}`
             );
             const data = distanceRes?.data || distanceRes?.result || distanceRes;
+            const isMapboxUnavailable =
+              hasPunchOut &&
+              (data?.status === "mapbox_not_configured" ||
+                data?.mapboxConfigured === false ||
+                data?.fallback);
             const roadKm = Number(data?.totalKm || 0);
-            if (Number.isFinite(roadKm) && roadKm > 0) {
+            if (!isMapboxUnavailable && Number.isFinite(roadKm) && roadKm > 0) {
               return {
                 ...row,
                 km: roadKm,
@@ -231,7 +236,7 @@ export default function AttendanceHistory() {
   return (
     <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1360, mx: "auto" }}>
       <Paper elevation={0} sx={{ overflow: "hidden", borderRadius: 4, border: "1px solid #e2e8f0" }}>
-        <Box sx={{ px: { xs: 2, md: 3 }, py: 2.5, background: "linear-gradient(135deg, #172554, #3b82f6)", color: "#fff" }}>
+        <Box sx={{ px: { xs: 2, md: 3 }, py: 2.5, background: "linear-gradient(135deg, #172554, #4E86C6)", color: "#fff" }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
             <Stack direction="row" alignItems="center" spacing={1.5}>
               <Button
@@ -305,7 +310,24 @@ export default function AttendanceHistory() {
                   <Box>Expense</Box>
                 </Box>
                 {loading ? (
-                  <Box sx={{ py: 5, textAlign: "center" }}><CircularProgress size={26} /></Box>
+                  Array.from({ length: 6 }).map((_, idx) => (
+                    <Box
+                      key={idx}
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: "150px 130px 190px 110px 130px 90px 90px 120px",
+                        gap: 1.5,
+                        px: 2.5,
+                        py: 1.75,
+                        borderTop: "1px solid #EBF0F6",
+                        alignItems: "center",
+                      }}
+                    >
+                      {Array.from({ length: 8 }).map((__, colIdx) => (
+                        <Skeleton key={colIdx} variant="rounded" height={20} sx={{ borderRadius: "6px" }} />
+                      ))}
+                    </Box>
+                  ))
                 ) : rows.length === 0 ? (
                   <Box sx={{ py: 5, textAlign: "center", color: "#64748b", fontWeight: 700 }}>No attendance history found.</Box>
                 ) : rows.map((row) => {

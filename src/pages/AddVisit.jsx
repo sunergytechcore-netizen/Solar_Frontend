@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box, Paper, Typography, Button, TextField, Grid, Stack,
-  IconButton, LinearProgress, Alert, Chip, CircularProgress,
+  IconButton, LinearProgress, Alert, Chip, CircularProgress, Skeleton,
   Dialog, DialogTitle, DialogContent, DialogActions,
   useTheme, useMediaQuery, Fade, Zoom, Slide, Card, CardContent,
   InputAdornment, FormHelperText, BottomNavigation, BottomNavigationAction,
@@ -20,14 +20,15 @@ import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GoogleMap, MarkerF, useJsApiLoader } from '@react-google-maps/api';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const BASE_URL  = 'https://solar-backend-2-r6k9.onrender.com/api/v1';
-const PRIMARY   = '#4569ea';
-const SECONDARY = '#1a237e';
-const SUCCESS   = '#4caf50';
-const ERROR_COL = '#f44336';
-const WARNING   = '#ff9800';
+const PRIMARY   = '#4F7CC3';
+const SECONDARY = '#3E68AD';
+const SUCCESS   = '#43976B';
+const ERROR_COL = '#C9686D';
+const WARNING   = '#C98A45';
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 
 const getToken = () =>
@@ -131,7 +132,7 @@ const SuccessDialog = ({ open, visitData, onClose }) => {
         <Stack spacing={3} sx={{ mt: 2 }}>
           <Card sx={{ borderRadius: 3, overflow: 'hidden' }}>
             {visitData?.photos?.[0]?.url && (
-              <Box component="img" src={visitData.photos[0].url} alt="Visit" sx={{ width: '100%', height: 200, objectFit: 'cover' }} />
+              <Box component="img" src={resolveMediaUrl(visitData.photos[0].url)} alt="Visit" sx={{ width: '100%', height: 200, objectFit: 'cover' }} />
             )}
             <CardContent>
               <Typography variant="subtitle1" fontWeight={700} gutterBottom>{visitData?.locationName}</Typography>
@@ -597,25 +598,25 @@ const handleSubmit = async () => {
   // ── Computed distance preview (shown on map section) ─────────────────────
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: '#f8fafc', pb: isMobile ? 8 : 4 }}>
+    <Box sx={{ minHeight: '100vh', bgcolor: 'transparent', pb: isMobile ? 8 : 4 }}>
 
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment"
         onChange={handleCameraCapture} style={{ display: 'none' }} />
 
       {/* Header */}
-      <Paper sx={{ p: isMobile ? 2 : 3, borderRadius: 0, background: `linear-gradient(135deg, ${PRIMARY} 0%, ${SECONDARY} 100%)`, color: 'white', position: 'sticky', top: 0, zIndex: 100, boxShadow: '0 4px 20px rgba(0,0,0,0.1)', mb: 3 }}>
+      <Paper elevation={0} sx={{ p: isMobile ? 2 : 2.5, borderRadius: "16px", bgcolor: '#FFFFFF', border: '1px solid #E6ECF4', color: '#141C2B', boxShadow: '0 4px 18px rgba(30, 58, 95, 0.045)', mb: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            <IconButton onClick={() => onClose ? onClose() : navigate(-1)} sx={{ color: 'white' }}><ArrowBack /></IconButton>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>
+            <IconButton onClick={() => onClose ? onClose() : navigate(-1)} sx={{ color: '#4F7CC3', bgcolor: '#DCE8FA', '&:hover': { bgcolor: '#CDE0F7' } }}><ArrowBack /></IconButton>
             <Box>
-              <Typography variant={isMobile ? 'h6' : 'h5'} fontWeight={700}>Create New Visit</Typography>
-              <Typography variant="caption" sx={{ opacity: 0.9 }}>{format(new Date(), 'EEEE, MMMM d, yyyy')}</Typography>
+              <Typography variant={isMobile ? 'h6' : 'h5'} sx={{ fontWeight: 700, color: '#141C2B' }}>Create New Visit</Typography>
+              <Typography variant="caption" sx={{ color: '#6C7A8E' }}>{format(new Date(), 'EEEE, MMMM d, yyyy')}</Typography>
             </Box>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.5, bgcolor: 'rgba(255,255,255,0.1)', borderRadius: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.5, bgcolor: isOnline ? '#DDF3E6' : '#FADCDD', color: isOnline ? '#43976B' : '#C9686D', borderRadius: '999px' }}>
             {isOnline
-              ? <><Wifi sx={{ fontSize: 16 }} /><Typography variant="caption">Connected</Typography></>
-              : <><WifiOff sx={{ fontSize: 16 }} /><Typography variant="caption">Offline</Typography></>}
+              ? <><Wifi sx={{ fontSize: 15 }} /><Typography variant="caption" fontWeight={600}>Connected</Typography></>
+              : <><WifiOff sx={{ fontSize: 15 }} /><Typography variant="caption" fontWeight={600}>Offline</Typography></>}
           </Box>
         </Box>
       </Paper>
@@ -819,12 +820,12 @@ const handleSubmit = async () => {
                 </Box>
                 <Box sx={{ height: 280, position: 'relative' }}>
                   {locationLoading && !location && (
-                    <Box sx={{ position: 'absolute', inset: 0, zIndex: 1000, bgcolor: 'rgba(255,255,255,0.85)', backdropFilter: 'blur(4px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-                      <CircularProgress size={36} sx={{ color: PRIMARY }} />
-                      <Typography variant="caption" color="text.secondary">
+                    <Box sx={{ position: 'absolute', inset: 0, zIndex: 1000, bgcolor: '#F8FAFD', p: 2, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                      <Skeleton variant="rounded" height="100%" sx={{ borderRadius: '12px', flex: 1 }} />
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
                         {locationAttempts > 0 ? `Attempt ${locationAttempts}/3…` : 'Getting your location…'}
                       </Typography>
-                      {locationAttempts > 0 && <LinearProgress sx={{ width: 120, borderRadius: 2 }} variant="determinate" value={Math.min(locationAttempts * 33, 99)} />}
+                      {locationAttempts > 0 && <LinearProgress sx={{ width: '100%', borderRadius: 2 }} variant="determinate" value={Math.min(locationAttempts * 33, 99)} />}
                     </Box>
                   )}
                   {!locationLoading && !location && (
@@ -840,9 +841,9 @@ const handleSubmit = async () => {
                       <Typography color="error" textAlign="center" variant="body2">Failed to load Google Map</Typography>
                     </Box>
                   ) : !isGoogleMapLoaded ? (
-                    <Box sx={{ position: 'absolute', inset: 0, zIndex: 1000, bgcolor: 'rgba(255,255,255,0.85)', backdropFilter: 'blur(4px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-                      <CircularProgress size={36} sx={{ color: PRIMARY }} />
-                      <Typography variant="caption" color="text.secondary">Loading map...</Typography>
+                    <Box sx={{ position: 'absolute', inset: 0, zIndex: 1000, bgcolor: '#F8FAFD', p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      <Skeleton variant="rounded" height="100%" sx={{ borderRadius: '12px', flex: 1 }} />
+                      <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Loading map...</Typography>
                     </Box>
                   ) : (
                     <GoogleMap

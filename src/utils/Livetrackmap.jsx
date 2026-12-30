@@ -126,7 +126,7 @@ const buildVisitInfoHtml = (visit, label, lat, lng, statusColor, isInProgress, a
         ? `<div style="font-size:11px;color:#94a3b8">${escapeHtml(timeText)}</div>`
         : ""}
       <div style="margin-top:7px;display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;
-            background:${isInProgress ? "rgba(34,197,94,0.1)" : "rgba(69,105,234,0.1)"};
+            background:${isInProgress ? "rgba(34,197,94,0.1)" : "rgba(79,124,195,0.1)"};
             color:${statusColor}">
         ${escapeHtml(isInProgress ? "In Progress" : visit?.status || "Visited")}
       </div>
@@ -1139,7 +1139,7 @@ useEffect(() => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
     const isInProgress = v.status === "InProgress";
-    const fillColor    = isInProgress ? "#22c55e" : "#4569ea";
+    const fillColor    = isInProgress ? "#22c55e" : "#4F7CC3";
     const label        = v.locationName || `Stop ${i + 1}`;
 
     // Custom SVG store pin
@@ -2032,6 +2032,13 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
 
     try {
       const result = await requestDistance("/location/mapbox-distance");
+      if (
+        result?.status === "mapbox_not_configured" ||
+        result?.mapboxConfigured === false ||
+        result?.fallback
+      ) {
+        throw new Error("Mapbox not configured; falling back to Google road distance");
+      }
       const roadKm = Number(result.totalKm);
       setRoadTravel({
         totalKm: Number.isFinite(roadKm) ? roadKm : null,
@@ -2597,7 +2604,7 @@ function buildDisplayRoutePoints(rawPoints = [], fallbackPoints = []) {
             <div style={{ textAlign: "center" }}>
             <div style={{
               width: 36, height: 36, border: "3px solid #e2e8f0",
-              borderTopColor: "#4569ea", borderRadius: "50%",
+              borderTopColor: "#4F7CC3", borderRadius: "50%",
               animation: "spin 0.8s linear infinite", margin: "0 auto 12px",
             }} />
             <div style={{ fontSize: 13, color: "#94a3b8", fontWeight: 600 }}>Loading Google Mapsâ€¦</div>

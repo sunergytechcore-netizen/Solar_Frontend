@@ -1,6 +1,7 @@
 // contexts/DashboardContext.js
-import React, { createContext, useState, useContext, useCallback } from "react";
+import React, { createContext, useState, useContext, useCallback, useEffect } from "react";
 import { useAuth } from "./AuthContext";
+import { buildCacheKey, getCachedData, invalidateCacheByUrl } from "../utils/apiCache";
 
 const DashboardContext = createContext({});
 
@@ -13,47 +14,61 @@ export const DashboardProvider = ({ children }) => {
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
 
+  const getDashboardEndpoint = useCallback((role) => {
+    switch (role) {
+      case "Head_office":
+      case "ZSM":
+        return "/lead/HeadOfficeDashboard";
+      case "ASM":
+        return "/lead/AsmDashboard";
+      case "TEAM":
+        return "/lead/TeamDashboard";
+      default:
+        return null;
+    }
+  }, []);
+
+  // Hydrate immediately from persisted session cache when user loads
+  useEffect(() => {
+    const endpoint = getDashboardEndpoint(user?.role);
+    if (!endpoint) {
+      setDashboardData(null);
+      return;
+    }
+    const cached = getCachedData(buildCacheKey(endpoint));
+    if (cached?.success && cached?.result) {
+      setDashboardData(cached.result);
+    }
+  }, [user?.role, getDashboardEndpoint]);
+
   /** 🔹 Fetch dashboard data based on user role */
   const fetchDashboardData = useCallback(async (forceRefresh = false) => {
     try {
-      // Return cached data if not forcing refresh and data exists
-      if (!forceRefresh && dashboardData) {
-        return { success: true, data: dashboardData };
+      const endpoint = getDashboardEndpoint(user?.role);
+      if (!endpoint) {
+        throw new Error("Invalid user role");
+      }
+
+      // Return cached data if not forcing refresh and cached copy is valid
+      if (!forceRefresh) {
+        const cached = getCachedData(buildCacheKey(endpoint));
+        if (cached?.success && cached?.result) {
+          setDashboardData(cached.result);
+          return { success: true, data: cached.result };
+        }
+        if (dashboardData) {
+          return { success: true, data: dashboardData };
+        }
       }
 
       setLoading(true);
       setError(null);
 
-      const userRole = user?.role;
-      //console.log('Fetching dashboard for role:', userRole);
-
-      let endpoint;
-      let requestBody = {};
-
-      // Determine API endpoint based on role
-      switch (userRole) {
-        case "Head_office":
-          endpoint = "/lead/HeadOfficeDashboard";
-          break;
-        case "ZSM":
-          endpoint = "/lead/HeadOfficeDashboard";
-          break;
-        case "ASM":
-          endpoint = "/lead/AsmDashboard";
-          break;
-        case "TEAM":
-          endpoint = "/lead/TeamDashboard";
-          break;
-        default:
-          throw new Error("Invalid user role");
-      }
-
-      // Fetch dashboard data
+      // Fetch dashboard data (fetchAPI handles TTL cache + dedupe + forceRefresh)
       const response = await fetchAPI(endpoint, {
-        method: "GET"
+        method: "GET",
+        forceRefresh,
       });
-
-      //console.log('Dashboard API response:', response);
 
       if (response?.success) {
         const dashboardResult = response.result;
@@ -70,15 +85,19 @@ export const DashboardProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [fetchAPI, user, dashboardData]);
+  }, [fetchAPI, user?.role, dashboardData, getDashboardEndpoint]);
 
   /** 🔹 Refresh dashboard data */
   const refreshDashboard = async () => {
+    const endpoint = getDashboardEndpoint(user?.role);
+    if (endpoint) invalidateCacheByUrl(endpoint);
     return await fetchDashboardData(true);
   };
 
   /** 🔹 Clear dashboard data */
   const clearDashboardData = () => {
+    const endpoint = getDashboardEndpoint(user?.role);
+    if (endpoint) invalidateCacheByUrl(endpoint);
     setDashboardData(null);
     setError(null);
     setLastUpdated(null);

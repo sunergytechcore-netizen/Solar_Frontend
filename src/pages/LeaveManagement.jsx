@@ -5,9 +5,9 @@ import {
   Button,
   Card,
   Chip,
-  CircularProgress,
   Divider,
   Paper,
+  Skeleton,
   Stack,
   Table,
   TableBody,
@@ -113,7 +113,7 @@ export default function LeaveManagement() {
               height: 44,
               borderRadius: 2,
               bgcolor: "#e9efff",
-              color: "#4569ea",
+              color: "#4F7CC3",
               display: "grid",
               placeItems: "center",
             }}
@@ -150,8 +150,26 @@ export default function LeaveManagement() {
         <Divider />
 
         {loading ? (
-          <Box sx={{ py: 8, display: "grid", placeItems: "center" }}>
-            <CircularProgress />
+          <Box sx={{ p: 2.5 }}>
+            <Stack spacing={1.5}>
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <Box
+                  key={idx}
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "1.4fr 1fr 1fr 1.6fr 0.8fr 1fr",
+                    gap: 2,
+                    alignItems: "center",
+                    py: 1,
+                    borderBottom: idx < 4 ? "1px solid #EBF0F6" : "none",
+                  }}
+                >
+                  {Array.from({ length: 6 }).map((__, colIdx) => (
+                    <Skeleton key={colIdx} variant="rounded" height={22} sx={{ borderRadius: "6px" }} />
+                  ))}
+                </Box>
+              ))}
+            </Stack>
           </Box>
         ) : leaves.length === 0 ? (
           <Box sx={{ py: 8, textAlign: "center" }}>

@@ -78,8 +78,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
-const PRIMARY = "#4569ea";
-const SECONDARY = "#1a237e";
+const PRIMARY = "#4F7CC3";
+const SECONDARY = "#3E68AD";
 const SUCCESS = "#22c55e";
 const WARNING = "#f59e0b";
 const API_BASE = "https://solar-backend-2-r6k9.onrender.com/api/v1";
@@ -749,7 +749,7 @@ export default function InputLeadsPage() {
         minHeight: "100vh",
         p: { xs: 1.5, sm: 2, md: 3 },
         pb: { xs: 8, sm: 3 },
-        bgcolor: "#f8fafc",
+        bgcolor: "transparent",
       }}
     >
       {/* Snackbar for notifications */}
@@ -772,15 +772,12 @@ export default function InputLeadsPage() {
         </Alert>
       </Snackbar>
 
-      {/* Header with Gradient Background */}
+      {/* Clean Light Page Header */}
       <Paper
         elevation={0}
         sx={{
-          p: { xs: 2, sm: 3 },
           mb: 3,
-          borderRadius: 3,
-          background: `linear-gradient(135deg, ${PRIMARY} 0%, ${SECONDARY} 100%)`,
-          color: "#fff",
+          bgcolor: "transparent",
         }}
       >
         <Stack
@@ -791,17 +788,16 @@ export default function InputLeadsPage() {
         >
           <Box>
             <Typography
-              variant={isMobile ? "h6" : "h5"}
-              fontWeight={700}
-              gutterBottom
+              variant={isMobile ? "h5" : "h4"}
+              sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.25 }}
             >
               Import Leads
             </Typography>
             <Typography
               variant="body2"
               sx={{
-                opacity: 0.9,
-                fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                color: "#6C7A8E",
+                fontSize: { xs: "0.8rem", sm: "0.9rem" },
               }}
             >
               Import and manage leads • Role: {getRoleConfig(userRole).label}
@@ -814,16 +810,16 @@ export default function InputLeadsPage() {
                 value={filter}
                 onChange={handleFilterChange}
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  borderRadius: 2,
+                  bgcolor: "#FFFFFF",
+                  color: "#141C2B",
+                  borderRadius: "999px",
                   height: 40,
-                  "& .MuiSvgIcon-root": { color: "#fff" },
+                  "& .MuiSvgIcon-root": { color: "#6C7A8E" },
                   "& .MuiOutlinedInput-notchedOutline": {
-                    borderColor: "rgba(255,255,255,0.3)",
+                    borderColor: "#E6ECF4",
                   },
                   "&:hover .MuiOutlinedInput-notchedOutline": {
-                    borderColor: "rgba(255,255,255,0.5)",
+                    borderColor: "#D2E1F4",
                   },
                 }}
               >
@@ -839,11 +835,13 @@ export default function InputLeadsPage() {
               variant="contained"
               size={isMobile ? "small" : "medium"}
               sx={{
-                bgcolor: "rgba(255,255,255,0.2)",
-                color: "#fff",
-                borderRadius: 2,
+                bgcolor: "#DCE8FA",
+                color: "#4F7CC3",
+                borderRadius: "999px",
                 height: 40,
-                "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                px: 2.25,
+                boxShadow: "none",
+                "&:hover": { bgcolor: "#CDE0F7", boxShadow: "none" },
               }}
             >
               Refresh

@@ -8,6 +8,7 @@ import {
   Button,
   Divider,
   IconButton,
+  Skeleton,
   alpha,
 } from "@mui/material";
 import {
@@ -15,18 +16,15 @@ import {
   MarkEmailRead as MarkEmailReadIcon,
   FiberManualRecord as FiberManualRecordIcon,
 } from "@mui/icons-material";
+import { useAuth } from "../contexts/AuthContext";
+import { invalidateCacheByUrl } from "../utils/apiCache";
 
-const PRIMARY = "#4569ea";
-const API = "https://solar-backend-2-r6k9.onrender.com/api/v1";
-
-const getToken = () =>
-  localStorage.getItem("token") ||
-  localStorage.getItem("authToken") ||
-  localStorage.getItem("accessToken") ||
-  "";
+const PRIMARY = "#4F7CC3";
 
 export default function Notifications() {
+  const { fetchAPI } = useAuth();
   const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
@@ -36,18 +34,8 @@ export default function Notifications() {
   useEffect(() => {
     const loadNotifications = async () => {
       try {
-        const token = getToken();
-        if (!token) return;
-
-        const res = await fetch(`${API}/notifications?limit=50`, {
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        if (!res.ok) return;
-        const payload = await res.json();
+        setLoading(true);
+        const payload = await fetchAPI("/notifications?limit=50");
         const data = payload?.data || payload?.result || {};
         const list = data?.notifications || [];
         setNotifications(
@@ -62,34 +50,26 @@ export default function Notifications() {
         );
       } catch (error) {
         console.error("Notifications load failed:", error.message);
+      } finally {
+        setLoading(false);
       }
     };
 
     loadNotifications();
-  }, []);
+  }, [fetchAPI]);
 
   const handleMarkAllRead = () => {
-    const token = getToken();
-    fetch(`${API}/notifications/read-all`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    }).catch((error) => console.error("Mark all notifications failed:", error.message));
+    fetchAPI("/notifications/read-all", { method: "PATCH" })
+      .then(() => invalidateCacheByUrl("/notifications"))
+      .catch((error) => console.error("Mark all notifications failed:", error.message));
 
     setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
   };
 
   const handleMarkRead = (id) => {
-    const token = getToken();
-    fetch(`${API}/notifications/${id}/read`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    }).catch((error) => console.error("Mark notification failed:", error.message));
+    fetchAPI(`/notifications/${id}/read`, { method: "PATCH" })
+      .then(() => invalidateCacheByUrl("/notifications"))
+      .catch((error) => console.error("Mark notification failed:", error.message));
 
     setNotifications((prev) =>
       prev.map((item) => (item.id === id ? { ...item, read: true } : item))
@@ -105,7 +85,7 @@ export default function Notifications() {
           borderRadius: 4,
           border: "1px solid #e2e8f0",
           background:
-            "linear-gradient(135deg, rgba(69,105,234,0.08) 0%, rgba(255,255,255,1) 55%)",
+            "linear-gradient(135deg, rgba(79,124,195,0.08) 0%, rgba(255,255,255,1) 55%)",
         }}
       >
         <Stack
@@ -142,7 +122,7 @@ export default function Notifications() {
                 bgcolor: PRIMARY,
                 borderRadius: 2.5,
                 fontWeight: 700,
-                "&:hover": { bgcolor: "#3a5ac8" },
+                "&:hover": { bgcolor: "#3E68AD" },
               }}
             >
               Mark All Read
@@ -159,7 +139,31 @@ export default function Notifications() {
           overflow: "hidden",
         }}
       >
-        {notifications.map((item, index) => (
+        {loading ? (
+          Array.from({ length: 5 }).map((_, idx) => (
+            <React.Fragment key={idx}>
+              <Box sx={{ px: { xs: 2, md: 3 }, py: 2.2, display: "flex", alignItems: "flex-start", gap: 2 }}>
+                <Skeleton variant="rounded" width={44} height={44} sx={{ borderRadius: "14px", flexShrink: 0 }} />
+                <Box sx={{ flex: 1 }}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.75 }}>
+                    <Skeleton variant="text" width="38%" height={22} />
+                    <Skeleton variant="text" width={110} height={16} />
+                  </Stack>
+                  <Skeleton variant="text" width="85%" height={18} />
+                  <Skeleton variant="text" width="55%" height={18} />
+                </Box>
+              </Box>
+              {idx < 4 && <Divider />}
+            </React.Fragment>
+          ))
+        ) : notifications.length === 0 ? (
+          <Box sx={{ px: 3, py: 6, textAlign: "center" }}>
+            <NotificationsIcon sx={{ fontSize: 36, color: "#94A2B5", mb: 1 }} />
+            <Typography sx={{ fontWeight: 600, color: "#141C2B" }}>No notifications yet</Typography>
+            <Typography sx={{ fontSize: "0.85rem", color: "#6C7A8E" }}>New updates and alerts will appear here.</Typography>
+          </Box>
+        ) : (
+        notifications.map((item, index) => (
           <React.Fragment key={item.id}>
             <Box
               sx={{
@@ -242,7 +246,8 @@ export default function Notifications() {
             </Box>
             {index < notifications.length - 1 && <Divider />}
           </React.Fragment>
-        ))}
+        ))
+        )}
       </Paper>
     </Box>
   );

@@ -126,9 +126,9 @@ import { useNavigate } from "react-router-dom";
 import Save from "@mui/icons-material/Save";
 
 // ========== CONSTANTS & CONFIGURATION ==========
-const PRIMARY_COLOR = "#4569ea";
-const SECONDARY_COLOR = "#1a237e";
-const ERROR_COLOR = "#f44336";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#3E68AD";
+const ERROR_COLOR = "#C9686D";
 const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50, 100];
 const DEFAULT_ITEMS_PER_PAGE = 20;
 
@@ -2936,19 +2936,12 @@ export default function TotalVisitsPage() {
           p: { xs: 1.5, sm: 2, md: 3 },
           minHeight: "100vh",
           pb: { xs: 8, sm: 3 },
-          bgcolor: "#f8fafc",
+          bgcolor: "transparent",
         }}
       >
         {/* Header */}
         <Paper
-          elevation={0}
-          sx={{
-            p: { xs: 2, sm: 3 },
-            mb: 3,
-            borderRadius: 3,
-            background: `linear-gradient(135deg, ${PRIMARY_COLOR} 0%, ${SECONDARY_COLOR} 100%)`,
-            color: "#fff",
-          }}
+          elevation={0} sx={{ mb: 3, bgcolor: "transparent" }}
         >
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -2959,15 +2952,14 @@ export default function TotalVisitsPage() {
             <Box>
               <Typography
                 variant={isMobile ? "h6" : "h5"}
-                fontWeight={700}
-                gutterBottom
+                sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.4 }}
               >
                 Visit Management
               </Typography>
               <Typography
                 variant="body2"
                 sx={{
-                  opacity: 0.9,
+                  color: "#6C7A8E",
                   fontSize: { xs: "0.75rem", sm: "0.875rem" },
                 }}
               >
@@ -2983,9 +2975,7 @@ export default function TotalVisitsPage() {
                   onClick={() => setMobileFilterOpen(true)}
                   size="small"
                   sx={{
-                    bgcolor: "rgba(255,255,255,0.2)",
-                    color: "#fff",
-                    "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                    bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#CDE0F7" },
                     position: "relative",
                   }}
                 >
@@ -3015,9 +3005,7 @@ export default function TotalVisitsPage() {
                 disabled={loading}
                 size={isMobile ? "small" : "medium"}
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#CDE0F7" },
                 }}
               >
                 Refresh
@@ -3600,7 +3588,7 @@ export default function TotalVisitsPage() {
                           <Chip
                             label={visit.visitStatus}
                             size="small"
-                            sx={{ background: "#4569ea", color: "#fff" }}
+                            sx={{ background: "#4F7CC3", color: "#fff" }}
                           />
                         </TableCell>
                         <TableCell>
@@ -3639,7 +3627,7 @@ export default function TotalVisitsPage() {
                           <Stack direction="row" spacing={1}>
                             <Tooltip title="View Visit">
                               <IconButton
-                                sx={{ background: "#4569ea", color: "#fff" }}
+                                sx={{ background: "#4F7CC3", color: "#fff" }}
                                 size="small"
                                 onClick={() => handleViewClick(visit)}
                               >
@@ -3648,7 +3636,7 @@ export default function TotalVisitsPage() {
                             </Tooltip>
                             <Tooltip title="Edit Visit">
                               <IconButton
-                                sx={{ background: "#4569ea", color: "#fff" }}
+                                sx={{ background: "#4F7CC3", color: "#fff" }}
                                 size="small"
                                 onClick={() => handleEditClick(visit)}
                               >

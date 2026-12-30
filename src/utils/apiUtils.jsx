@@ -143,12 +143,12 @@ export const formatTime = (dateString) => {
 
 export const getStatusColor = (status) => {
   const colors = {
-    present: '#4caf50',
-    absent: '#f44336',
-    late: '#ff9800',
-    holiday: '#2196f3',
-    leave: '#9c27b0',
-    'half-day': '#ff9800'
+    present: '#43976B',
+    absent: '#C9686D',
+    late: '#C98A45',
+    holiday: '#4E86C6',
+    leave: '#9F6268',
+    'half-day': '#C98A45'
   };
-  return colors[status?.toLowerCase()] || '#757575';
+  return colors[status?.toLowerCase()] || '#6C7A8E';
 };

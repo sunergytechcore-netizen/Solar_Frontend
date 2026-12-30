@@ -153,8 +153,8 @@ import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { useNavigate } from "react-router-dom";
 
 // ========== CONSTANTS & CONFIGURATION ==========
-const PRIMARY_COLOR = "#4569ea";
-const SECONDARY_COLOR = "#1a237e";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#3E68AD";
 const ITEMS_PER_PAGE_OPTIONS = [10, 20, 50, 100];
 const DEFAULT_ITEMS_PER_PAGE = 20;
 
@@ -170,8 +170,8 @@ const PERIOD_OPTIONS = [
 const PRIORITY_CONFIG = {
   High: {
     label: "High",
-    color: "#f44336",
-    bgcolor: alpha("#f44336", 0.1),
+    color: "#C9686D",
+    bgcolor: alpha("#C9686D", 0.1),
     icon: <PriorityHigh sx={{ fontSize: 16 }} />,
     daysThreshold: 30,
     description: "Inactive for 30+ days - Immediate action required",
@@ -179,8 +179,8 @@ const PRIORITY_CONFIG = {
   },
   Medium: {
     label: "Medium",
-    color: "#ff9800",
-    bgcolor: alpha("#ff9800", 0.1),
+    color: "#C98A45",
+    bgcolor: alpha("#C98A45", 0.1),
     icon: <Warning sx={{ fontSize: 16 }} />,
     daysThreshold: 15,
     description: "Inactive for 15-29 days - Follow up needed",
@@ -188,8 +188,8 @@ const PRIORITY_CONFIG = {
   },
   Low: {
     label: "Low",
-    color: "#4caf50",
-    bgcolor: alpha("#4caf50", 0.1),
+    color: "#43976B",
+    bgcolor: alpha("#43976B", 0.1),
     icon: <CheckCircle sx={{ fontSize: 16 }} />,
     daysThreshold: 0,
     description: "Inactive for less than 15 days - Monitor",
@@ -207,8 +207,8 @@ const STAGE_CONFIG = {
   },
   Missed: {
     label: "Missed Lead",
-    color: "#f44336",
-    bgcolor: alpha("#f44336", 0.1),
+    color: "#C9686D",
+    bgcolor: alpha("#C9686D", 0.1),
     icon: <Warning sx={{ fontSize: 16 }} />,
   },
 };
@@ -1109,9 +1109,9 @@ const MobileLeadCard = ({ lead, onView, onReopen }) => {
                   startIcon={<Restore />}
                   onClick={() => onReopen(lead)}
                   sx={{
-                    borderColor: "#4caf50",
-                    color: "#4caf50",
-                    "&:hover": { bgcolor: alpha("#4caf50", 0.1) },
+                    borderColor: "#43976B",
+                    color: "#43976B",
+                    "&:hover": { bgcolor: alpha("#43976B", 0.1) },
                   }}
                 >
                   Reopen
@@ -1752,28 +1752,28 @@ export default function MissedLeadsPage() {
         label: "Total Missed",
         value: summaryStats.total,
         icon: <TrendingDown />,
-        color: "#4569ea",
+        color: "#4F7CC3",
         subText: "Leads lost",
       },
       {
         label: "High Priority",
         value: summaryStats.highPriority,
         icon: <PriorityHigh />,
-        color: "#4569ea",
+        color: "#4F7CC3",
         subText: "30+ days inactive",
       },
       {
         label: "Avg Inactive Days",
         value: summaryStats.avgInactiveDays,
         icon: <AccessTime />,
-        color: "#4569ea",
+        color: "#4F7CC3",
         subText: "Days without contact",
       },
       {
         label: "Can Reopen",
         value: summaryStats.reopenable,
         icon: <Restore />,
-        color: "#4569ea",
+        color: "#4F7CC3",
         subText: "Ready for recovery",
       },
     ],
@@ -2237,7 +2237,7 @@ export default function MissedLeadsPage() {
                 setViewDialogOpen(false);
               }}
               sx={{
-                bgcolor: "#4caf50",
+                bgcolor: "#43976B",
                 borderRadius: 2,
                 px: 4,
                 fontWeight: 600,
@@ -2328,19 +2328,12 @@ export default function MissedLeadsPage() {
           p: { xs: 1.5, sm: 2, md: 3 },
           minHeight: "100vh",
           pb: { xs: 8, sm: 3 },
-          bgcolor: "#f8fafc",
+          bgcolor: "transparent",
         }}
       >
         {/* Header with Gradient Background */}
         <Paper
-          elevation={0}
-          sx={{
-            p: { xs: 2, sm: 3 },
-            mb: 3,
-            borderRadius: 3,
-            background: `linear-gradient(135deg, ${PRIMARY_COLOR} 0%, ${SECONDARY_COLOR} 100%)`,
-            color: "#fff",
-          }}
+          elevation={0} sx={{ mb: 3, bgcolor: "transparent" }}
         >
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -2351,15 +2344,14 @@ export default function MissedLeadsPage() {
             <Box>
               <Typography
                 variant={isMobile ? "h6" : "h5"}
-                fontWeight={700}
-                gutterBottom
+                sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.4 }}
               >
                 Missed Leads Recovery
               </Typography>
               <Typography
                 variant="body2"
                 sx={{
-                  opacity: 0.9,
+                  color: "#6C7A8E",
                   fontSize: { xs: "0.75rem", sm: "0.875rem" },
                 }}
               >
@@ -2375,9 +2367,7 @@ export default function MissedLeadsPage() {
                   onClick={() => setMobileFilterOpen(true)}
                   size="small"
                   sx={{
-                    bgcolor: "rgba(255,255,255,0.2)",
-                    color: "#fff",
-                    "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                    bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#CDE0F7" },
                     position: "relative",
                   }}
                 >
@@ -2407,9 +2397,7 @@ export default function MissedLeadsPage() {
                 disabled={loading}
                 size={isMobile ? "small" : "medium"}
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#CDE0F7" },
                 }}
               >
                 Refresh
@@ -3134,10 +3122,10 @@ export default function MissedLeadsPage() {
                                     size="small"
                                     onClick={() => handleReopenClick(lead)}
                                     sx={{
-                                      bgcolor: alpha("#4caf50", 0.1),
-                                      color: "#4caf50",
+                                      bgcolor: alpha("#43976B", 0.1),
+                                      color: "#43976B",
                                       "&:hover": {
-                                        bgcolor: alpha("#4caf50", 0.2),
+                                        bgcolor: alpha("#43976B", 0.2),
                                       },
                                     }}
                                   >

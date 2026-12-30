@@ -64,11 +64,11 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 
-const PRIMARY = "#4569ea";
-const SECONDARY = "#1a237e";
-const SUCCESS = "#4caf50";
-const ERROR = "#f44336";
-const WARNING = "#ff9800";
+const PRIMARY = "#4F7CC3";
+const SECONDARY = "#3E68AD";
+const SUCCESS = "#43976B";
+const ERROR = "#C9686D";
+const WARNING = "#C98A45";
 
 // Role Configuration
 const ROLE_CONFIG = {
@@ -513,18 +513,15 @@ export default function CreateLeadPage() {
         minHeight: "100vh",
         p: { xs: 1.5, sm: 2, md: 3 },
         pb: { xs: 8, sm: 3 },
-        bgcolor: "#f8fafc",
+        bgcolor: "transparent",
       }}>
         <Container maxWidth="lg" disableGutters>
           {/* Header with Gradient Background */}
           <Paper
             elevation={0}
             sx={{
-              p: { xs: 2, sm: 3 },
               mb: 3,
-              borderRadius: 3,
-              background: `linear-gradient(135deg, ${PRIMARY} 0%, ${SECONDARY} 100%)`,
-              color: "#fff",
+              bgcolor: "transparent",
             }}
           >
             <Stack
@@ -533,30 +530,29 @@ export default function CreateLeadPage() {
               justifyContent="space-between"
               alignItems={{ xs: "flex-start", sm: "center" }}
             >
-              <Box display="flex" alignItems="center" gap={2}>
+              <Box display="flex" alignItems="center" gap={1.75}>
                 <IconButton 
                   onClick={handleCancel}
                   sx={{ 
-                    color: "#fff",
-                    bgcolor: "rgba(255,255,255,0.2)",
-                    "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                    color: "#4F7CC3",
+                    bgcolor: "#DCE8FA",
+                    "&:hover": { bgcolor: "#CDE0F7" },
                   }}
                 >
                   <ArrowBack />
                 </IconButton>
                 <Box>
                   <Typography
-                    variant={isMobile ? "h6" : "h5"}
-                    fontWeight={700}
-                    gutterBottom
+                    variant={isMobile ? "h5" : "h4"}
+                    sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.25 }}
                   >
                     Create New Lead
                   </Typography>
                   <Typography
                     variant="body2"
                     sx={{
-                      opacity: 0.9,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                      color: "#6C7A8E",
+                      fontSize: { xs: "0.8rem", sm: "0.9rem" },
                     }}
                   >
                     Fill in the lead details below • Role: {getRoleConfig(userRole).label}
@@ -568,10 +564,10 @@ export default function CreateLeadPage() {
                 <Chip
                   label="Unsaved Changes"
                   sx={{
-                    bgcolor: "rgba(255,255,255,0.2)",
-                    color: "#fff",
-                    border: "1px solid rgba(255,255,255,0.3)",
-                    "& .MuiChip-icon": { color: "#fff" },
+                    bgcolor: "#FDEED9",
+                    color: "#C98A45",
+                    border: "1px solid #F5DCBC",
+                    "& .MuiChip-icon": { color: "#C98A45" },
                   }}
                   icon={<Warning />}
                   size="small"

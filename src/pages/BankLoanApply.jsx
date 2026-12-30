@@ -137,8 +137,8 @@ import { useNavigate } from "react-router-dom";
 import AlertTitle from "@mui/material/AlertTitle";
 
 // ========== CONSTANTS & CONFIGURATION ==========
-const PRIMARY = "#4569ea";
-const SECONDARY = "#1a237e";
+const PRIMARY = "#4F7CC3";
+const SECONDARY = "#3E68AD";
 const ITEMS_PER_PAGE_OPTIONS = [5, 10, 25, 50];
 const DEFAULT_ITEMS_PER_PAGE = 10;
 const ALLOWED_ROLES = ["Head_office", "ZSM", "ASM", "TEAM"];
@@ -2713,19 +2713,12 @@ export default function BankLoanApply() {
           p: { xs: 1.5, sm: 2, md: 3 },
           minHeight: "100vh",
           pb: { xs: 8, sm: 3 },
-          bgcolor: "#f8fafc",
+          bgcolor: "transparent",
         }}
       >
         {/* Header with Gradient Background */}
         <Paper
-          elevation={0}
-          sx={{
-            p: { xs: 2, sm: 3 },
-            mb: 3,
-            borderRadius: 3,
-            background: `linear-gradient(135deg, ${PRIMARY} 0%, ${SECONDARY} 100%)`,
-            color: "#fff",
-          }}
+          elevation={0} sx={{ mb: 3, bgcolor: "transparent" }}
         >
           <Stack
             direction={{ xs: "column", sm: "row" }}
@@ -2736,15 +2729,14 @@ export default function BankLoanApply() {
             <Box>
               <Typography
                 variant={isMobile ? "h6" : "h5"}
-                fontWeight={700}
-                gutterBottom
+                sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.4 }}
               >
                 Bank Loan Applications
               </Typography>
               <Typography
                 variant="body2"
                 sx={{
-                  opacity: 0.9,
+                  color: "#6C7A8E",
                   fontSize: { xs: "0.75rem", sm: "0.875rem" },
                 }}
               >
@@ -2760,9 +2752,7 @@ export default function BankLoanApply() {
                   onClick={() => setShowMobileFilter(true)}
                   size="small"
                   sx={{
-                    bgcolor: "rgba(255,255,255,0.2)",
-                    color: "#fff",
-                    "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                    bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#CDE0F7" },
                     position: "relative",
                   }}
                 >
@@ -2792,9 +2782,7 @@ export default function BankLoanApply() {
                 disabled={loading}
                 size={isMobile ? "small" : "medium"}
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#CDE0F7" },
                 }}
               >
                 Refresh

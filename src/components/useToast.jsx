@@ -41,10 +41,10 @@ const ICONS = {
 };
 
 const COLORS = {
-  success: { bg: "#f0fdf4", border: "#86efac", icon: "#16a34a", bar: "#22c55e", text: "#14532d" },
-  error:   { bg: "#fff1f2", border: "#fda4af", icon: "#dc2626", bar: "#ef4444", text: "#7f1d1d" },
-  warn:    { bg: "#fffbeb", border: "#fcd34d", icon: "#d97706", bar: "#f59e0b", text: "#78350f" },
-  info:    { bg: "#eff6ff", border: "#93c5fd", icon: "#2563eb", bar: "#3b82f6", text: "#1e3a8a" },
+  success: { bg: "#DDF3E6", border: "#C3E8D3", icon: "#43976B", bar: "#43976B", text: "#1E4D36" },
+  error:   { bg: "#FADCDD", border: "#F2C4C6", icon: "#C9686D", bar: "#C9686D", text: "#6E2E32" },
+  warn:    { bg: "#FDEED9", border: "#F5DCBC", icon: "#C98A45", bar: "#C98A45", text: "#6E471C" },
+  info:    { bg: "#DCEBFB", border: "#C3DCF7", icon: "#4E86C6", bar: "#4E86C6", text: "#1F446E" },
 };
 
 const DURATION = 4500; // ms

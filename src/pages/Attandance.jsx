@@ -43,8 +43,8 @@ import { useSocket } from "../utils/Usesocket.js";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const API       = "https://solar-backend-2-r6k9.onrender.com";
-const PRIMARY   = "#4569ea";
-const SECONDARY = "#1a237e";
+const PRIMARY   = "#4F7CC3";
+const SECONDARY = "#3E68AD";
 const SUCCESS   = "#22c55e";
 const DANGER    = "#ef4444";
 const WARNING   = "#f59e0b";
@@ -67,7 +67,7 @@ const STATUS_CONFIG = {
   absent:  { bg: alpha(DANGER,     0.1), color: DANGER,     icon: <ErrorIcon     sx={{ fontSize: 14 }} />, label: "Absent"  },
   late:    { bg: alpha(WARNING,    0.1), color: WARNING,     icon: <Warning       sx={{ fontSize: 14 }} />, label: "Late"    },
   leave:   { bg: alpha("#a855f7",  0.1), color: "#a855f7",  icon: <Person        sx={{ fontSize: 14 }} />, label: "Leave"   },
-  holiday: { bg: alpha("#3b82f6",  0.1), color: "#3b82f6",  icon: <CalendarToday sx={{ fontSize: 14 }} />, label: "Holiday" },
+  holiday: { bg: alpha("#4E86C6",  0.1), color: "#4E86C6",  icon: <CalendarToday sx={{ fontSize: 14 }} />, label: "Holiday" },
 };
 const MissedPunchOutChip = () => (
   <Tooltip title="User did not punch out this day" arrow>
@@ -238,7 +238,7 @@ const CalCell = ({ day, isSelected, isToday, isWeekend, status, onClick, isPrev 
     late:    WARNING,
     absent:  DANGER,
     leave:   "#a855f7",
-    holiday: "#3b82f6",
+    holiday: "#4E86C6",
   };
   const selectedBg = status ? statusBg[status] || alpha(cfg?.color, 0.16) : PRIMARY;
   const selectedColor = status ? (statusDot[status] || cfg?.color || PRIMARY) : "#fff";
@@ -1174,44 +1174,41 @@ export default function Attendance() {
       )}
 
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, mb: 3, borderRadius: 3, background: `linear-gradient(135deg, ${PRIMARY} 0%, ${SECONDARY} 100%)`, color: "#fff", position: "relative", overflow: "hidden" }}>
-        {[{ w: 200, h: 200, t: -70, r: -50 }, { w: 120, h: 120, t: 20, r: 100 }].map((b, i) => (
-          <Box key={i} sx={{ position: "absolute", width: b.w, height: b.h, borderRadius: "50%", bgcolor: "#fff", opacity: i === 0 ? 0.05 : 0.04, top: b.t, right: b.r, pointerEvents: "none" }} />
-        ))}
+      <Paper elevation={0} sx={{ p: { xs: 2, sm: 2.5 }, mb: 3, borderRadius: "18px", bgcolor: "#FFFFFF", border: "1px solid #E6ECF4", boxShadow: "0 4px 18px rgba(30, 58, 95, 0.045)", color: "#141C2B", position: "relative", overflow: "hidden" }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
           <Stack direction="row" spacing={2} alignItems="center">
             {isAdminView && (
-              <IconButton onClick={() => navigate(-1)} sx={{ bgcolor: "rgba(255,255,255,0.15)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.25)" }, flexShrink: 0 }}>
+              <IconButton onClick={() => navigate(-1)} sx={{ bgcolor: "#DCE8FA", color: "#4F7CC3", "&:hover": { bgcolor: "#CDE0F7" }, flexShrink: 0 }}>
                 <ArrowBack />
               </IconButton>
             )}
             <Box>
               {isAdminView && memberInfo.fromTeam && (
                 <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mb: 0.5 }}>
-                  <Typography variant="caption" sx={{ opacity: 0.7, cursor: "pointer", "&:hover": { opacity: 1 } }} onClick={() => navigate("/team-attendance")}>Team</Typography>
-                  <Typography variant="caption" sx={{ opacity: 0.5 }}>›</Typography>
-                  <Typography variant="caption" sx={{ opacity: 0.85, fontWeight: 600 }}>{memberInfo.memberName}</Typography>
+                  <Typography variant="caption" sx={{ color: "#6C7A8E", cursor: "pointer", "&:hover": { color: "#4F7CC3" } }} onClick={() => navigate("/team-attendance")}>Team</Typography>
+                  <Typography variant="caption" sx={{ color: "#94A2B5" }}>›</Typography>
+                  <Typography variant="caption" sx={{ color: "#141C2B", fontWeight: 600 }}>{memberInfo.memberName}</Typography>
                 </Stack>
               )}
               {isAdminView ? (
                 <Stack direction="row" spacing={1.5} alignItems="center">
-                  <Avatar sx={{ bgcolor: "rgba(255,255,255,0.2)", border: "2px solid rgba(255,255,255,0.4)", width: isMobile ? 38 : 46, height: isMobile ? 38 : 46, fontWeight: 800, fontSize: isMobile ? "0.95rem" : "1.1rem" }}>
+                  <Avatar sx={{ bgcolor: "#DCE8FA", color: "#3E68AD", width: isMobile ? 38 : 44, height: isMobile ? 38 : 44, fontWeight: 700, fontSize: isMobile ? "0.95rem" : "1.05rem" }}>
                     {memberInfo.memberName?.charAt(0) || "?"}
                   </Avatar>
                   <Box>
-                    <Typography variant={isMobile ? "subtitle1" : "h6"} fontWeight={800} lineHeight={1.2}>{memberInfo.memberName || "Team Member"}</Typography>
+                    <Typography variant={isMobile ? "subtitle1" : "h6"} fontWeight={700} color="#141C2B" lineHeight={1.2}>{memberInfo.memberName || "Team Member"}</Typography>
                     <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
-                      {memberInfo.memberRole && <Chip size="small" label={memberInfo.memberRole} sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff", fontWeight: 700, height: 20, fontSize: "0.68rem" }} />}
+                      {memberInfo.memberRole && <Chip size="small" label={memberInfo.memberRole} sx={{ bgcolor: "#DCE8FA", color: "#4F7CC3", fontWeight: 600, height: 20, fontSize: "0.68rem" }} />}
                       {memberInfo.memberPhone && (
                         <Stack direction="row" spacing={0.4} alignItems="center">
-                          <Phone sx={{ fontSize: 12, opacity: 0.7 }} />
-                          <Typography variant="caption" sx={{ opacity: 0.8 }}>{memberInfo.memberPhone}</Typography>
+                          <Phone sx={{ fontSize: 12, color: "#94A2B5" }} />
+                          <Typography variant="caption" sx={{ color: "#6C7A8E" }}>{memberInfo.memberPhone}</Typography>
                         </Stack>
                       )}
                       {memberInfo.memberEmail && !isMobile && (
                         <Stack direction="row" spacing={0.4} alignItems="center">
-                          <Email sx={{ fontSize: 12, opacity: 0.7 }} />
-                          <Typography variant="caption" sx={{ opacity: 0.8 }}>{memberInfo.memberEmail}</Typography>
+                          <Email sx={{ fontSize: 12, color: "#94A2B5" }} />
+                          <Typography variant="caption" sx={{ color: "#6C7A8E" }}>{memberInfo.memberEmail}</Typography>
                         </Stack>
                       )}
                     </Stack>
@@ -1219,10 +1216,10 @@ export default function Attendance() {
                 </Stack>
               ) : (
                 <>
-                  <Typography variant={isMobile ? "h6" : "h5"} fontWeight={800}>Attendance Dashboard</Typography>
+                  <Typography variant={isMobile ? "h6" : "h5"} sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.02em" }}>Attendance Dashboard</Typography>
                   <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
-                    <PulsingDot dotcolor={!isManagerRole && hasPunchedIn && !hasPunchedOut ? SUCCESS : "rgba(255,255,255,0.5)"} />
-                    <Typography variant="caption" sx={{ opacity: 0.85 }}>
+                    <PulsingDot dotcolor={!isManagerRole && hasPunchedIn && !hasPunchedOut ? SUCCESS : "#94A2B5"} />
+                    <Typography variant="caption" sx={{ color: "#6C7A8E" }}>
                       {isManagerRole ? `Managing as ${userRole}` : hasPunchedIn && !hasPunchedOut ? "Currently clocked in" : hasPunchedOut ? "Clocked out for today" : "Not clocked in today"}
                     </Typography>
                   </Stack>
@@ -1233,15 +1230,15 @@ export default function Attendance() {
           <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
             {showPunchControls && (
               <>
-                {!hasPunchedIn && <Button variant="contained" startIcon={<Login />} onClick={() => openPunchModal("in")} size={isMobile ? "small" : "medium"} sx={{ bgcolor: SUCCESS, fontWeight: 700, borderRadius: 2.5, "&:hover": { bgcolor: "#16a34a" }, boxShadow: `0 4px 12px ${alpha(SUCCESS, 0.4)}` }}>Punch In</Button>}
-                {hasPunchedIn && !hasPunchedOut && <Button variant="contained" startIcon={<Logout />} onClick={() => openPunchModal("out")} size={isMobile ? "small" : "medium"} sx={{ bgcolor: DANGER, fontWeight: 700, borderRadius: 2.5, "&:hover": { bgcolor: "#dc2626" }, boxShadow: `0 4px 12px ${alpha(DANGER, 0.4)}` }}>Punch Out</Button>}
-                {hasPunchedIn && hasPunchedOut && <Tooltip title="Attendance complete for today" arrow><span><Button variant="contained" startIcon={<CheckCircle />} disabled size={isMobile ? "small" : "medium"} sx={{ fontWeight: 700, borderRadius: 2.5, bgcolor: "rgba(255,255,255,.15) !important", color: "rgba(255,255,255,.6) !important" }}>Day Complete</Button></span></Tooltip>}
+                {!hasPunchedIn && <Button variant="contained" startIcon={<Login />} onClick={() => openPunchModal("in")} size={isMobile ? "small" : "medium"} sx={{ bgcolor: SUCCESS, color: "#fff", fontWeight: 600, borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#357B56" } }}>Punch In</Button>}
+                {hasPunchedIn && !hasPunchedOut && <Button variant="contained" startIcon={<Logout />} onClick={() => openPunchModal("out")} size={isMobile ? "small" : "medium"} sx={{ bgcolor: DANGER, color: "#fff", fontWeight: 600, borderRadius: "999px", px: 2.25, "&:hover": { bgcolor: "#A84E53" } }}>Punch Out</Button>}
+                {hasPunchedIn && hasPunchedOut && <Tooltip title="Attendance complete for today" arrow><span><Button variant="contained" startIcon={<CheckCircle />} disabled size={isMobile ? "small" : "medium"} sx={{ fontWeight: 600, borderRadius: "999px", bgcolor: "#DDF3E6 !important", color: "#43976B !important" }}>Day Complete</Button></span></Tooltip>}
               </>
             )}
             {!isMobile && mergedLog.length > 0 && <BulkExportMenu selectedRecords={selectedRecords} allRecords={attendances || []} onSnack={showSnack} />}
             {user?._id && (
               <Button
-                variant="contained"
+                variant="outlined"
                 startIcon={<History />}
                 onClick={() => navigate(`/attendance-history/${isAdminView ? paramUserId : user._id}`, {
                   state: {
@@ -1253,20 +1250,20 @@ export default function Attendance() {
                   },
                 })}
                 size={isMobile ? "small" : "medium"}
-                sx={{ bgcolor: "#ea6a2a", color: "#fff", borderRadius: 2.5, fontWeight: 800, "&:hover": { bgcolor: "#d85c1f" } }}
+                sx={{ bgcolor: "#FFFFFF", borderColor: "#D2E1F4", color: "#4F7CC3", borderRadius: "999px", px: 2, fontWeight: 600, "&:hover": { bgcolor: "#EDF3FA", borderColor: "#4F7CC3" } }}
               >
                 History
               </Button>
             )}
-            <Button variant="contained" startIcon={<Refresh />} onClick={loadData} disabled={loading} size={isMobile ? "small" : "medium"} sx={{ bgcolor: "rgba(255,255,255,.15)", color: "#fff", borderRadius: 2.5, "&:hover": { bgcolor: "rgba(255,255,255,.25)" } }}>Refresh</Button>
-            {isMobile && <Button variant="contained" startIcon={<FilterAlt />} onClick={() => setDrawerOpen(true)} size="small" sx={{ bgcolor: "rgba(255,255,255,.15)", color: "#fff", borderRadius: 2.5, "&:hover": { bgcolor: "rgba(255,255,255,.25)" }, position: "relative" }}>Filter{activeFilterCount > 0 && <Badge badgeContent={activeFilterCount} color="error" sx={{ position: "absolute", top: -8, right: -8 }} />}</Button>}
+            <Button variant="contained" startIcon={<Refresh />} onClick={loadData} disabled={loading} size={isMobile ? "small" : "medium"} sx={{ bgcolor: "#DCE8FA", color: "#4F7CC3", borderRadius: "999px", px: 2, "&:hover": { bgcolor: "#CDE0F7" } }}>Refresh</Button>
+            {isMobile && <Button variant="outlined" startIcon={<FilterAlt />} onClick={() => setDrawerOpen(true)} size="small" sx={{ bgcolor: "#FFFFFF", borderColor: "#E6ECF4", color: "#4A596D", borderRadius: "999px", "&:hover": { bgcolor: "#EDF3FA" }, position: "relative" }}>Filter{activeFilterCount > 0 && <Badge badgeContent={activeFilterCount} color="error" sx={{ position: "absolute", top: -6, right: -6 }} />}</Button>}
           </Stack>
         </Stack>
 
         {showPunchControls && hasPunchedIn && !hasPunchedOut && <Box sx={{ mt: 2 }}><LiveTimer startTime={todayAtt?.punchIn?.time} isRunning={true} /></Box>}
 
         {!isAdminView && !isManagerRole && (hasPunchedIn || hasPunchedOut) && (
-          <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid rgba(255,255,255,.15)" }}>
+          <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid #EBF0F6" }}>
             <Stack direction="row" spacing={3} flexWrap="wrap">
               {[
                 todayAtt?.punchIn  && ["Punch In",   fmtTime(todayAtt.punchIn.time)],
@@ -1275,8 +1272,8 @@ export default function Attendance() {
                 todayAtt?.status && ["Status", todayAtt.status.charAt(0).toUpperCase() + todayAtt.status.slice(1)],
               ].filter(Boolean).map(([label, value]) => (
                 <Box key={label}>
-                  <Typography variant="caption" sx={{ opacity: 0.7, display: "block" }}>{label}</Typography>
-                  <Typography variant="body2" fontWeight={700}>{value}</Typography>
+                  <Typography variant="caption" sx={{ color: "#6C7A8E", display: "block" }}>{label}</Typography>
+                  <Typography variant="body2" fontWeight={700} color="#141C2B">{value}</Typography>
                 </Box>
               ))}
             </Stack>
@@ -1284,10 +1281,10 @@ export default function Attendance() {
         )}
 
         {isAdminView && pagination?.totalItems > 0 && (
-          <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid rgba(255,255,255,.15)" }}>
+          <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid #EBF0F6" }}>
             <Stack direction="row" spacing={3} flexWrap="wrap">
-              <Box><Typography variant="caption" sx={{ opacity: 0.7, display: "block" }}>Total Records</Typography><Typography variant="body2" fontWeight={700}>{pagination.totalItems}</Typography></Box>
-              <Box><Typography variant="caption" sx={{ opacity: 0.7, display: "block" }}>Period</Typography><Typography variant="body2" fontWeight={700}>{period}</Typography></Box>
+              <Box><Typography variant="caption" sx={{ color: "#6C7A8E", display: "block" }}>Total Records</Typography><Typography variant="body2" fontWeight={700} color="#141C2B">{pagination.totalItems}</Typography></Box>
+              <Box><Typography variant="caption" sx={{ color: "#6C7A8E", display: "block" }}>Period</Typography><Typography variant="body2" fontWeight={700} color="#141C2B">{period}</Typography></Box>
             </Stack>
           </Box>
         )}
@@ -1541,7 +1538,7 @@ export default function Attendance() {
                     ["Late",     WARNING,   "#fef9c3"],
                     ["Absent",   DANGER,    "#fee2e2"],
                     ["Leave",    "#a855f7", "#f3e8ff"],
-                    ["Holiday",  "#3b82f6", "#dbeafe"],
+                    ["Holiday",  "#4E86C6", "#dbeafe"],
                   ].map(([l, dotColor, bg]) => (
                     <Grid item xs={6} key={l}>
                       <Stack direction="row" spacing={0.75} alignItems="center">

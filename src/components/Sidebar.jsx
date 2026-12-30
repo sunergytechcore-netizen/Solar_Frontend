@@ -1,13 +1,12 @@
+// components/Sidebar.jsx
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Drawer,
   Box,
-  List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   Typography,
-  Divider,
   IconButton,
   Tooltip,
   SwipeableDrawer,
@@ -44,51 +43,59 @@ import {
   Close as CloseIcon,
 } from "@mui/icons-material";
 import { useNavigate, useLocation } from "react-router-dom";
-import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import { useAuth } from "../contexts/AuthContext";
-import SunergyTechLogo from "../assets/sunergy-tech-logo.svg";
+import BrandLogo from "../assets/youme-solar-logo.png";
+import { PALETTE, LAYOUT, SHADOWS } from "../theme/designTokens";
 
-// ─── Color Constants ──────────────────────────────────────────────────────────
-const PRIMARY_COLOR = "#4569ea";
-const PRIMARY_DARK = "#3a5ac8";
-const TEXT_COLOR = "#ffffff";
-const HOVER_BG = "rgba(255,255,255,0.15)";
-const ACTIVE_BG = "rgba(255,255,255,0.25)";
-const BORDER_COLOR = "rgba(255,255,255,0.18)";
-const SIDEBAR_BG = `linear-gradient(170deg, ${PRIMARY_COLOR} 0%, ${PRIMARY_DARK} 100%)`;
+const SIDEBAR_WIDTH = LAYOUT.sidebarWidth;
+const COLLAPSED_WIDTH = LAYOUT.sidebarCollapsedWidth;
+const MOBILE_WIDTH = LAYOUT.mobileDrawerWidth;
 
-// ─── Width Constants ──────────────────────────────────────────────────────────
-const SIDEBAR_WIDTH = 268;
-const COLLAPSED_WIDTH = 68;
-const MOBILE_WIDTH = 272;
-
-// ─── Sidebar Component ────────────────────────────────────────────────────────
-const Sidebar = ({ open, toggleDrawer, onClose }) => {
+const Sidebar = ({
+  open,
+  toggleDrawer,
+  onClose,
+  isCollapsed: controlledCollapsed,
+  onToggleCollapse,
+}) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const isTablet = useMediaQuery(theme.breakpoints.between("sm", "md"));
   const navigate = useNavigate();
   const location = useLocation();
 
-  // ── Collapsed state (desktop only) ────────────────────────────────────────
-  const [isCollapsed, setIsCollapsed] = useState(() => {
+  // Local fallback if used standalone
+  const [internalCollapsed, setInternalCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
-    const saved = localStorage.getItem("sidebarCollapsed");
-    return saved ? JSON.parse(saved) : false;
+    try {
+      const saved = localStorage.getItem("sidebarCollapsed");
+      return saved ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
   });
 
+  const isControlled = typeof controlledCollapsed === "boolean";
+  const isCollapsed = isControlled ? controlledCollapsed : internalCollapsed;
+
   useEffect(() => {
-    if (!isMobile && !isTablet) {
-      localStorage.setItem("sidebarCollapsed", JSON.stringify(isCollapsed));
+    if (!isControlled && !isMobile && !isTablet) {
+      localStorage.setItem("sidebarCollapsed", JSON.stringify(internalCollapsed));
     }
-  }, [isCollapsed, isMobile, isTablet]);
+  }, [internalCollapsed, isControlled, isMobile, isTablet]);
+
+  const handleCollapseClick = () => {
+    if (onToggleCollapse) {
+      onToggleCollapse();
+    } else {
+      setInternalCollapsed((v) => !v);
+    }
+  };
 
   const effectiveCollapsed = isCollapsed && !isMobile && !isTablet;
+  const { user, logout } = useAuth();
 
-  const { user } = useAuth();
-
-  // ── Flat menu items in requested order ────────────────────────────────────
   const menuItems = useMemo(
     () => [
       {
@@ -172,18 +179,17 @@ const Sidebar = ({ open, toggleDrawer, onClose }) => {
         roles: ["Head_office", "ZSM", "ASM", "TEAM"],
       },
       {
-  text: "Location Visit",
-  icon: <LocationOnIcon />,
-path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
-  roles: ["Head_office", "ZSM", "ASM", "TEAM"],
-}
-    ,  {
+        text: "Location Visit",
+        icon: <LocationOnIcon />,
+        path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
+        roles: ["Head_office", "ZSM", "ASM", "TEAM"],
+      },
+      {
         text: "Expense",
         icon: <Paid />,
         path: "/expense",
         roles: ["Head_office", "ZSM", "ASM", "TEAM"],
       },
-      // Management items (restricted roles)
       {
         text: "Import Leads",
         icon: <CloudUpload />,
@@ -217,7 +223,6 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     [menuItems, user?.role],
   );
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
   const isActive = (path) => location.pathname === path;
 
   const handleNavigate = useCallback(
@@ -228,30 +233,37 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     [navigate, isMobile, isTablet, onClose],
   );
 
-  const handleLogout = () => navigate("/login");
+  const handleLogout = () => {
+    logout?.();
+    navigate("/login", { replace: true });
+  };
 
   const getUserInitials = () =>
-    `${user?.firstName?.[0] || ""}${user?.lastName?.[0] || ""}`.toUpperCase() || "U";
+    `${user?.firstName?.[0] || ""}${user?.lastName?.[0] || ""}`.toUpperCase() || "ST";
 
-  // ── Item button styles ─────────────────────────────────────────────────────
+  const displayFullName =
+    `${user?.firstName || ""} ${user?.lastName || ""}`.trim() || "Sunergy Tech";
+
   const itemBtnSx = (active) => ({
-    pl: effectiveCollapsed ? 0 : 2,
+    px: effectiveCollapsed ? 0 : 1.75,
     justifyContent: effectiveCollapsed ? "center" : "flex-start",
-    borderRadius: "10px",
-    mx: effectiveCollapsed ? 0.5 : 1,
-    my: 0.3,
-    bgcolor: active ? ACTIVE_BG : "transparent",
-    color: TEXT_COLOR,
-    minHeight: isMobile ? 52 : 44,
-    py: isMobile ? 1.3 : 0.9,
-    transition: "all 0.2s ease",
+    borderRadius: "12px",
+    mx: effectiveCollapsed ? 1 : 1.5,
+    my: 0.35,
+    bgcolor: active ? PALETTE.primarySoft : "transparent",
+    color: active ? PALETTE.textPrimary : PALETTE.textSecondary,
+    minHeight: isMobile ? 48 : 42,
+    py: isMobile ? 1 : 0.75,
+    transition: "background-color 0.18s ease, color 0.18s ease",
     "&:hover": {
-      bgcolor: HOVER_BG,
-      transform: isMobile ? "none" : "translateX(3px)",
+      bgcolor: active ? PALETTE.primarySoft : "#E9F0FA",
+      color: PALETTE.textPrimary,
+      "& .MuiListItemIcon-root": {
+        color: PALETTE.textPrimary,
+      },
     },
   });
 
-  // ── Render single menu item ────────────────────────────────────────────────
   const renderMenuItem = (item) => {
     const active = isActive(item.path);
 
@@ -263,9 +275,10 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
       >
         <ListItemIcon
           sx={{
-            minWidth: effectiveCollapsed ? "auto" : 40,
-            color: active ? "#fff" : "rgba(255,255,255,0.85)",
-            "& svg": { fontSize: isMobile ? "1.35rem" : "1.25rem" },
+            minWidth: effectiveCollapsed ? "auto" : 36,
+            color: active ? PALETTE.textPrimary : "#5C6B80",
+            justifyContent: "center",
+            "& svg": { fontSize: isMobile ? "1.3rem" : "1.2rem" },
           }}
         >
           {item.badge ? (
@@ -282,9 +295,10 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             primary={item.text}
             primaryTypographyProps={{
               fontSize: isMobile ? "0.92rem" : "0.875rem",
-              fontWeight: active ? 700 : 400,
-              letterSpacing: "0.01em",
+              fontWeight: active ? 600 : 500,
+              letterSpacing: "-0.005em",
               noWrap: true,
+              color: active ? PALETTE.textPrimary : PALETTE.textSecondary,
             }}
           />
         )}
@@ -292,13 +306,13 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
         {item.badge && !effectiveCollapsed && (
           <Box
             sx={{
-              bgcolor: "error.main",
-              color: "#fff",
-              borderRadius: "10px",
+              bgcolor: PALETTE.errorBg,
+              color: PALETTE.error,
+              borderRadius: "999px",
               px: 0.9,
               py: 0.2,
               fontSize: "0.68rem",
-              fontWeight: "bold",
+              fontWeight: 700,
               flexShrink: 0,
             }}
           >
@@ -317,7 +331,6 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     );
   };
 
-  // ── Scroll area ────────────────────────────────────────────────────────────
   const scrollArea = (
     <Box
       sx={{
@@ -325,11 +338,10 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
         overflowY: "auto",
         overflowX: "hidden",
         py: 1.5,
-        px: 0.5,
-        "&::-webkit-scrollbar": { width: "3px" },
+        "&::-webkit-scrollbar": { width: "4px" },
         "&::-webkit-scrollbar-thumb": {
-          background: "rgba(255,255,255,0.2)",
-          borderRadius: "4px",
+          background: "#D3DEEC",
+          borderRadius: "999px",
         },
         "&::-webkit-scrollbar-track": { background: "transparent" },
       }}
@@ -338,45 +350,42 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     </Box>
   );
 
-  // ── Logo bar ───────────────────────────────────────────────────────────────
   const logoBar = (
     <Box
       sx={{
-        px: effectiveCollapsed ? 1 : 2.5,
-        py: 2,
+        px: effectiveCollapsed ? 1 : 2.25,
+        py: 1.75,
         display: "flex",
         alignItems: "center",
         justifyContent: effectiveCollapsed ? "center" : "flex-start",
         gap: 1.5,
-        borderBottom: `1px solid ${BORDER_COLOR}`,
-        minHeight: 68,
+        minHeight: LAYOUT.topbarHeightDesktop,
+        borderBottom: `1px solid ${PALETTE.sidebarBorder}`,
         flexShrink: 0,
       }}
     >
       <Box
         sx={{
-          width: effectiveCollapsed ? 38 : 52,
-          height: effectiveCollapsed ? 38 : 52,
-          borderRadius: effectiveCollapsed ? "10px" : "14px",
-          bgcolor: "#fff",
+          width: effectiveCollapsed ? 40 : 44,
+          height: effectiveCollapsed ? 40 : 44,
+          borderRadius: "50%",
+          bgcolor: "transparent",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          border: "1px solid rgba(255,255,255,0.34)",
-          boxShadow: "0 8px 18px rgba(0,0,0,0.16)",
           overflow: "hidden",
           flexShrink: 0,
         }}
       >
         <Box
           component="img"
-          src={SunergyTechLogo}
-          alt="Sunergy Tech logo"
+          src={BrandLogo}
+          alt="You & Me Solar logo"
           sx={{
             width: "100%",
             height: "100%",
-            objectFit: "contain",
-            p: effectiveCollapsed ? 0.35 : 0.55,
+            objectFit: "cover",
+            display: "block",
           }}
         />
       </Box>
@@ -384,18 +393,25 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
         <Box sx={{ overflow: "hidden", minWidth: 0 }}>
           <Typography
             variant="subtitle1"
-            color={TEXT_COLOR}
-            fontWeight={800}
-            sx={{ lineHeight: 1.05, letterSpacing: "-0.01em", whiteSpace: "nowrap" }}
+            sx={{
+              color: PALETTE.textPrimary,
+              fontWeight: 700,
+              fontSize: "1.02rem",
+              lineHeight: 1.15,
+              letterSpacing: "-0.015em",
+              whiteSpace: "nowrap",
+            }}
           >
             Sunergy Tech
           </Typography>
           <Typography
             variant="caption"
             sx={{
-              color: "rgba(255,255,255,0.78)",
-              fontSize: "0.68rem",
+              color: PALETTE.textMuted,
+              fontSize: "0.7rem",
+              fontWeight: 500,
               whiteSpace: "nowrap",
+              display: "block",
             }}
           >
             Solar Management
@@ -405,53 +421,60 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     </Box>
   );
 
-  // ── Mobile header (with close button) ─────────────────────────────────────
   const mobileHeader = (
     <Box
       sx={{
-        px: 2.5,
-        py: 1.8,
+        px: 2.25,
+        py: 1.5,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        borderBottom: `1px solid ${BORDER_COLOR}`,
+        borderBottom: `1px solid ${PALETTE.sidebarBorder}`,
         flexShrink: 0,
-        minHeight: 68,
+        minHeight: LAYOUT.topbarHeightDesktop,
       }}
     >
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
         <Box
           sx={{
-            width: 48,
-            height: 48,
-            borderRadius: "14px",
-            bgcolor: "#fff",
+            width: 42,
+            height: 42,
+            borderRadius: "50%",
+            bgcolor: "transparent",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            border: "1px solid rgba(255,255,255,0.34)",
-            boxShadow: "0 8px 18px rgba(0,0,0,0.16)",
             overflow: "hidden",
             flexShrink: 0,
           }}
         >
-          <Box component="img" src={SunergyTechLogo} alt="Sunergy Tech logo" sx={{ width: "100%", height: "100%", objectFit: "contain", p: 0.55 }} />
+          <Box
+            component="img"
+            src={BrandLogo}
+            alt="You & Me Solar logo"
+            sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+          />
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography
             variant="subtitle1"
-            color={TEXT_COLOR}
-            fontWeight={800}
-            sx={{ lineHeight: 1.05, whiteSpace: "nowrap" }}
+            sx={{
+              color: PALETTE.textPrimary,
+              fontWeight: 700,
+              fontSize: "1rem",
+              lineHeight: 1.15,
+              whiteSpace: "nowrap",
+            }}
           >
             Sunergy Tech
           </Typography>
           <Typography
             variant="caption"
             sx={{
-              color: "rgba(255,255,255,0.78)",
-              fontSize: "0.66rem",
+              color: PALETTE.textMuted,
+              fontSize: "0.68rem",
               whiteSpace: "nowrap",
+              display: "block",
             }}
           >
             Solar Management
@@ -463,9 +486,9 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
           onClick={onClose}
           size="small"
           sx={{
-            color: TEXT_COLOR,
-            bgcolor: "rgba(255,255,255,0.12)",
-            "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
+            color: PALETTE.textSecondary,
+            bgcolor: PALETTE.primarySoft,
+            "&:hover": { bgcolor: "#CFE0F8" },
             width: 34,
             height: 34,
           }}
@@ -476,32 +499,33 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     </Box>
   );
 
-  // ── Footer ─────────────────────────────────────────────────────────────────
   const footer = (
     <Box
       sx={{
-        p: effectiveCollapsed ? 1.5 : 2,
-        borderTop: `1px solid ${BORDER_COLOR}`,
+        px: effectiveCollapsed ? 1 : 2,
+        py: 1.75,
+        borderTop: `1px solid ${PALETTE.sidebarBorder}`,
         flexShrink: 0,
       }}
     >
       {/* Collapse toggle — desktop only */}
       {!isMobile && !isTablet && (
-        <Box sx={{ display: "flex", justifyContent: "center", mb: effectiveCollapsed ? 1 : 1.5 }}>
+        <Box sx={{ display: "flex", justifyContent: "center", mb: 1.5 }}>
           <Tooltip
             title={effectiveCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             placement="right"
             arrow
           >
             <IconButton
-              onClick={() => setIsCollapsed((v) => !v)}
+              onClick={handleCollapseClick}
               size="small"
               sx={{
-                color: TEXT_COLOR,
-                bgcolor: "rgba(255,255,255,0.12)",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
-                width: 34,
-                height: 34,
+                color: PALETTE.primary,
+                bgcolor: PALETTE.primarySoft,
+                "&:hover": { bgcolor: "#CDE0F7" },
+                width: 32,
+                height: 32,
+                transition: "all 0.2s ease",
               }}
             >
               {effectiveCollapsed ? (
@@ -519,16 +543,18 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
           display: "flex",
           justifyContent: effectiveCollapsed ? "center" : "space-between",
           alignItems: "center",
-          gap: 1,
+          gap: 1.25,
+          flexDirection: effectiveCollapsed ? "column" : "row",
         }}
       >
         {!effectiveCollapsed && (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, overflow: "hidden", flex: 1 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, overflow: "hidden", flex: 1 }}>
             <Avatar
               sx={{
-                width: 32,
-                height: 32,
-                bgcolor: "rgba(255,255,255,0.22)",
+                width: 34,
+                height: 34,
+                bgcolor: "#E3EAF5",
+                color: "#2C3A4F",
                 fontSize: "0.75rem",
                 fontWeight: 700,
                 flexShrink: 0,
@@ -536,24 +562,25 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             >
               {getUserInitials()}
             </Avatar>
-            <Box sx={{ overflow: "hidden" }}>
+            <Box sx={{ overflow: "hidden", minWidth: 0 }}>
               <Typography
                 variant="caption"
                 sx={{
-                  color: "#fff",
+                  color: PALETTE.textPrimary,
                   fontWeight: 600,
+                  fontSize: "0.8rem",
                   display: "block",
-                  lineHeight: 1.2,
+                  lineHeight: 1.25,
                   whiteSpace: "nowrap",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                 }}
               >
-                {user.firstName} {user.lastName}
+                {displayFullName}
               </Typography>
               <Typography
                 variant="caption"
-                sx={{ color: "rgba(255,255,255,0.55)", fontSize: "0.63rem" }}
+                sx={{ color: PALETTE.textMuted, fontSize: "0.68rem", display: "block" }}
               >
                 v2.2.0
               </Typography>
@@ -569,30 +596,31 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             size="small"
             onClick={handleLogout}
             sx={{
-              color: TEXT_COLOR,
-              bgcolor: "rgba(255,255,255,0.12)",
-              "&:hover": { bgcolor: "rgba(255,255,255,0.22)" },
+              color: PALETTE.logoutFg,
+              bgcolor: PALETTE.logoutBg,
+              borderRadius: "10px",
+              "&:hover": { bgcolor: PALETTE.logoutHoverBg },
               width: 34,
               height: 34,
               flexShrink: 0,
             }}
           >
-            <Logout fontSize="small" />
+            <Logout sx={{ fontSize: 18 }} />
           </IconButton>
         </Tooltip>
       </Box>
     </Box>
   );
 
-  // ── Desktop / Tablet drawer content ───────────────────────────────────────
   const DesktopContent = (
     <Box
       sx={{
         height: "100vh",
         display: "flex",
         flexDirection: "column",
-        background: SIDEBAR_BG,
-        boxShadow: "2px 0 20px rgba(69,105,234,0.2)",
+        bgcolor: PALETTE.sidebarBg,
+        borderRight: `1px solid ${PALETTE.sidebarBorder}`,
+        boxShadow: SHADOWS.sidebar,
       }}
     >
       {logoBar}
@@ -601,14 +629,13 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
     </Box>
   );
 
-  // ── Mobile swipeable drawer content ───────────────────────────────────────
   const MobileContent = (
     <Box
       sx={{
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        background: SIDEBAR_BG,
+        bgcolor: PALETTE.sidebarBg,
         width: MOBILE_WIDTH,
       }}
     >
@@ -620,7 +647,6 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
 
   return (
     <>
-      {/* ── Desktop permanent drawer ─────────────────────────────────────── */}
       {!isMobile && (
         <Drawer
           variant="permanent"
@@ -628,11 +654,12 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
             display: { xs: "none", sm: "block" },
             width: effectiveCollapsed ? COLLAPSED_WIDTH : SIDEBAR_WIDTH,
             flexShrink: 0,
+            transition: "width 0.24s ease-in-out",
             "& .MuiDrawer-paper": {
               width: effectiveCollapsed ? COLLAPSED_WIDTH : SIDEBAR_WIDTH,
               boxSizing: "border-box",
               overflowX: "hidden",
-              transition: "width 0.3s cubic-bezier(0.4,0,0.2,1)",
+              transition: "width 0.24s ease-in-out",
               backgroundColor: "transparent",
               border: "none",
               boxShadow: "none",
@@ -643,7 +670,6 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
         </Drawer>
       )}
 
-      {/* ── Mobile swipeable drawer ──────────────────────────────────────── */}
       {isMobile && (
         <SwipeableDrawer
           anchor="left"
@@ -654,13 +680,13 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
           disableSwipeToOpen={false}
           ModalProps={{ keepMounted: true }}
           sx={{
-            zIndex: (theme) => theme.zIndex.drawer + 2,
+            zIndex: (t) => t.zIndex.drawer + 2,
             "& .MuiDrawer-paper": {
               width: MOBILE_WIDTH,
               maxWidth: "88vw",
-              backgroundColor: "transparent",
+              backgroundColor: PALETTE.sidebarBg,
               border: "none",
-              boxShadow: "8px 0 32px rgba(0,0,0,0.28)",
+              boxShadow: SHADOWS.dropdown,
             },
           }}
         >
@@ -671,7 +697,7 @@ path: user?.role === "TEAM" ? "/add-visit" : "/team-tracking",
   );
 };
 
-// ─── Mobile Top AppBar ─────────────────────────────────────────────────────────
+// Optional Mobile Top AppBar (kept for backwards compatibility)
 export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -683,16 +709,15 @@ export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
       position="fixed"
       elevation={0}
       sx={{
-        background: `linear-gradient(90deg, ${PRIMARY_COLOR} 0%, ${PRIMARY_DARK} 100%)`,
-        borderBottom: `1px solid ${BORDER_COLOR}`,
+        bgcolor: PALETTE.surface,
+        borderBottom: `1px solid ${PALETTE.border}`,
         zIndex: theme.zIndex.drawer + 1,
-        backdropFilter: "blur(8px)",
       }}
     >
       <Toolbar
         sx={{
-          minHeight: "60px !important",
-          px: { xs: 1.5, sm: 2 },
+          minHeight: `${LAYOUT.topbarHeightMobile}px !important`,
+          px: 1.5,
           gap: 1,
         }}
       >
@@ -701,13 +726,12 @@ export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
             edge="start"
             onClick={onMenuClick}
             sx={{
-              color: "#fff",
-              mr: 0.5,
-              bgcolor: "rgba(255,255,255,0.1)",
+              color: PALETTE.primary,
+              bgcolor: PALETTE.primarySoft,
               borderRadius: "10px",
-              width: 40,
-              height: 40,
-              "&:hover": { bgcolor: "rgba(255,255,255,0.2)" },
+              width: 38,
+              height: 38,
+              "&:hover": { bgcolor: "#CDE0F7" },
             }}
             size="medium"
           >
@@ -720,28 +744,30 @@ export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
             sx={{
               width: 36,
               height: 36,
-              borderRadius: "10px",
-              bgcolor: "#fff",
+              borderRadius: "50%",
+              bgcolor: "transparent",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              border: "1px solid rgba(255,255,255,0.28)",
-              boxShadow: "0 6px 14px rgba(0,0,0,0.16)",
               overflow: "hidden",
               flexShrink: 0,
             }}
           >
-            <Box component="img" src={SunergyTechLogo} alt="Sunergy Tech logo" sx={{ width: "100%", height: "100%", objectFit: "contain", p: 0.45 }} />
+            <Box
+              component="img"
+              src={BrandLogo}
+              alt="You & Me Solar logo"
+              sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+            />
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Typography
               variant="subtitle1"
               sx={{
-                color: "#fff",
-                fontWeight: 800,
-                letterSpacing: "-0.01em",
-                fontSize: "1rem",
-                lineHeight: 1.05,
+                color: PALETTE.textPrimary,
+                fontWeight: 700,
+                fontSize: "0.95rem",
+                lineHeight: 1.1,
                 whiteSpace: "nowrap",
               }}
             >
@@ -750,94 +776,32 @@ export const MobileTopBar = ({ onMenuClick, title = "Dashboard" }) => {
             <Typography
               variant="caption"
               sx={{
-                color: "rgba(255,255,255,0.78)",
+                color: PALETTE.textMuted,
                 fontSize: "0.66rem",
                 whiteSpace: "nowrap",
+                display: "block",
               }}
             >
-              Solar Management
+              {title}
             </Typography>
           </Box>
         </Box>
-
-        <Typography
-          variant="caption"
-          sx={{
-            color: "rgba(255,255,255,0.8)",
-            fontSize: "0.72rem",
-            fontWeight: 500,
-            bgcolor: "rgba(255,255,255,0.12)",
-            px: 1.2,
-            py: 0.5,
-            borderRadius: "8px",
-            letterSpacing: "0.02em",
-            display: { xs: "none", sm: "block" },
-          }}
-        >
-          {title}
-        </Typography>
 
         <Avatar
           sx={{
             width: 34,
             height: 34,
-            bgcolor: "rgba(255,255,255,0.22)",
+            bgcolor: "#E3EAF5",
+            color: "#2C3A4F",
             fontSize: "0.75rem",
             fontWeight: 700,
-            border: "2px solid rgba(255,255,255,0.3)",
           }}
         >
-          JD
+          ST
         </Avatar>
       </Toolbar>
     </AppBar>
   );
 };
 
-// ─── Layout Wrapper ────────────────────────────────────────────────────────────
-export const AppLayout = ({ children }) => {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const isTablet = useMediaQuery(theme.breakpoints.between("sm", "md"));
-
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  const [isCollapsed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    const s = localStorage.getItem("sidebarCollapsed");
-    return s ? JSON.parse(s) : false;
-  });
-
-  const effectiveCollapsed = isCollapsed && !isMobile && !isTablet;
-  const sidebarW = isMobile ? 0 : effectiveCollapsed ? COLLAPSED_WIDTH : SIDEBAR_WIDTH;
-
-  return (
-    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "#f4f6fb" }}>
-      <MobileTopBar onMenuClick={() => setMobileOpen(true)} />
-
-      <Sidebar
-        open={mobileOpen}
-        toggleDrawer={() => setMobileOpen(true)}
-        onClose={() => setMobileOpen(false)}
-      />
-
-      <Box
-        component="main"
-        sx={{
-          flex: 1,
-          ml: { xs: 0, sm: `${sidebarW}px` },
-          mt: { xs: "60px", sm: 0 },
-          minHeight: "100vh",
-          transition: "margin-left 0.3s cubic-bezier(0.4,0,0.2,1)",
-          overflow: "auto",
-          pb: { xs: "env(safe-area-inset-bottom)", sm: 0 },
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
-  );
-};
-
 export default Sidebar;
-

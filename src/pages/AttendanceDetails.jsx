@@ -1,5 +1,6 @@
 // pages/AttendanceDetails.jsx
 import React, { useState, useCallback } from "react";
+import { resolveMediaUrl } from "../utils/mediaUrl";
 import {
   Dialog,
   DialogTitle,
@@ -56,8 +57,8 @@ import { useAttendance } from "../hooks/useAttendance";
 import { format } from "date-fns";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const PRIMARY = "#4569ea";
-const SECONDARY = "#1a237e";
+const PRIMARY = "#4F7CC3";
+const SECONDARY = "#3E68AD";
 const SUCCESS = "#22c55e";
 const DANGER = "#ef4444";
 const WARNING = "#f59e0b";
@@ -67,7 +68,7 @@ const STATUS_CONFIG = {
   absent: { bg: alpha(DANGER, 0.1), color: DANGER, icon: <ErrorIcon sx={{ fontSize: 15 }} />, label: "Absent" },
   late: { bg: alpha(WARNING, 0.1), color: WARNING, icon: <Warning sx={{ fontSize: 15 }} />, label: "Late" },
   leave: { bg: alpha("#a855f7", 0.1), color: "#a855f7", icon: <Person sx={{ fontSize: 15 }} />, label: "Leave" },
-  holiday: { bg: alpha("#3b82f6", 0.1), color: "#3b82f6", icon: <CalendarToday sx={{ fontSize: 15 }} />, label: "Holiday" },
+  holiday: { bg: alpha("#4E86C6", 0.1), color: "#4E86C6", icon: <CalendarToday sx={{ fontSize: 15 }} />, label: "Holiday" },
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -276,7 +277,7 @@ export const printRecord = (a) => {
         <style>
           * { box-sizing: border-box; margin: 0; padding: 0; }
           body { font-family: 'Segoe UI', Arial, sans-serif; color: #1a1a2e; background: #fff; padding: 40px; }
-          h1 { font-size: 22px; color: #4569ea; margin-bottom: 4px; }
+          h1 { font-size: 22px; color: #4F7CC3; margin-bottom: 4px; }
           .sub { color: #888; font-size: 13px; margin-bottom: 24px; }
           .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
           .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #888; margin-bottom: 10px; font-weight: 700; }
@@ -662,7 +663,7 @@ export default function AttendanceDetails({
                         "&:hover": { transform: "scale(1.06)", borderColor: PRIMARY },
                       }}
                     >
-                      <img src={p.url} alt={`photo-${i}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img src={resolveMediaUrl(p.url)} alt={`photo-${i}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     </Box>
                   ))}
                 </Stack>
@@ -768,7 +769,7 @@ export default function AttendanceDetails({
           <Close />
         </IconButton>
         {selPhoto?.url && (
-          <img src={selPhoto.url} alt="attendance" style={{ width: "100%", maxHeight: "92vh", objectFit: "contain" }} />
+          <img src={resolveMediaUrl(selPhoto.url)} alt="attendance" style={{ width: "100%", maxHeight: "92vh", objectFit: "contain" }} />
         )}
       </Dialog>
 

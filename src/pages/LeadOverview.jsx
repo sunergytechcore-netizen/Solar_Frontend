@@ -132,8 +132,8 @@ import { format, parseISO, isValid } from "date-fns";
 import { useNavigate } from "react-router-dom";
 
 // ========== CONSTANTS & UTILITIES ==========
-const PRIMARY_COLOR = "#4569ea";
-const SECONDARY_COLOR = "#1a237e";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#3E68AD";
 
 const LEAD_STATUS_OPTIONS = [
   "Visit",
@@ -186,8 +186,8 @@ const getStatusColor = (status) => {
     "Bank at Pending": { bg: alpha(PRIMARY_COLOR, 0.08), color: PRIMARY_COLOR, icon: <Pending /> },
     Disbursement: { bg: alpha(PRIMARY_COLOR, 0.08), color: PRIMARY_COLOR, icon: <Assignment /> },
     "Installation Completion": { bg: alpha(PRIMARY_COLOR, 0.08), color: PRIMARY_COLOR, icon: <CheckCircle /> },
-    "Missed Leads": { bg: alpha("#f44336", 0.08), color: "#f44336", icon: <Cancel /> },
-    New: { bg: alpha("#4caf50", 0.08), color: "#4caf50", icon: <Add /> },
+    "Missed Leads": { bg: alpha("#C9686D", 0.08), color: "#C9686D", icon: <Cancel /> },
+    New: { bg: alpha("#43976B", 0.08), color: "#43976B", icon: <Add /> },
   };
   return colorMap[status] || { bg: alpha(PRIMARY_COLOR, 0.08), color: PRIMARY_COLOR, icon: <Pending /> };
 };
@@ -408,7 +408,7 @@ const RoleBadge = ({ role }) => {
 
 const PermissionIndicator = ({ permission, label }) => (
   <Box display="flex" alignItems="center" gap={1}>
-    {permission ? <CheckCircle sx={{ color: "#4caf50", fontSize: 16 }} /> : <Cancel sx={{ color: "#f44336", fontSize: 16 }} />}
+    {permission ? <CheckCircle sx={{ color: "#43976B", fontSize: 16 }} /> : <Cancel sx={{ color: "#C9686D", fontSize: 16 }} />}
     <Typography variant="caption" color="text.secondary">{label}</Typography>
   </Box>
 );
@@ -496,7 +496,7 @@ const MobileLeadCard = ({ lead, onView, onEdit, onAssign, onDelete, permissions 
               <Button fullWidth size="small" variant="contained" startIcon={<Visibility sx={{ ml: 1 }} />} onClick={() => onView(lead)} sx={{ bgcolor: PRIMARY_COLOR, "&:hover": { bgcolor: SECONDARY_COLOR }, flex: 1 }} />
               {permissions.edit && (<Button fullWidth size="small" variant="outlined" startIcon={<Edit sx={{ ml: 1 }} />} onClick={() => onEdit(lead)} sx={{ borderColor: PRIMARY_COLOR, color: PRIMARY_COLOR, flex: 1 }} />)}
               {permissions.assign && (<Button fullWidth size="small" variant="outlined" startIcon={<AssignmentInd sx={{ ml: 1 }} />} onClick={() => onAssign(lead)} sx={{ borderColor: PRIMARY_COLOR, color: PRIMARY_COLOR, flex: 1 }} />)}
-              {permissions.delete && (<Button fullWidth size="small" variant="outlined" color="error" startIcon={<Delete sx={{ ml: 1 }} />} onClick={handleDeleteClick} sx={{ borderColor: "#f44336", color: "#f44336", flex: 1 }} />)}
+              {permissions.delete && (<Button fullWidth size="small" variant="outlined" color="error" startIcon={<Delete sx={{ ml: 1 }} />} onClick={handleDeleteClick} sx={{ borderColor: "#C9686D", color: "#C9686D", flex: 1 }} />)}
             </Stack>
           </Box>
         </Collapse>
@@ -1283,7 +1283,7 @@ const DeleteConfirmationDialog = React.memo(({ open, onClose, leadsToDelete, onD
       <DialogContent sx={{ py: 3, px: { xs: 2.5, sm: 3 }, bgcolor: "#fff9f9" }}>
         <Stack spacing={2.5}>
           {/* Warning */}
-          <Box sx={{ display: "flex", gap: 1.5, p: 2, borderRadius: 2, bgcolor: alpha("#f44336", 0.06), border: `1px solid ${alpha("#f44336", 0.2)}` }}>
+          <Box sx={{ display: "flex", gap: 1.5, p: 2, borderRadius: 2, bgcolor: alpha("#C9686D", 0.06), border: `1px solid ${alpha("#C9686D", 0.2)}` }}>
             <ErrorOutline sx={{ color: "#c62828", fontSize: 20, flexShrink: 0, mt: 0.1 }} />
             <Typography variant="body2" color="#c62828" fontWeight={500}>
               {isMultiple
@@ -1293,8 +1293,8 @@ const DeleteConfirmationDialog = React.memo(({ open, onClose, leadsToDelete, onD
           </Box>
 
           {/* Lead count/summary card */}
-          <Box sx={{ p: 2, borderRadius: 2.5, border: `1.5px solid ${alpha("#f44336", 0.2)}`, bgcolor: "#fff", display: "flex", alignItems: "center", gap: 2 }}>
-            <Box sx={{ width: 48, height: 48, borderRadius: 2, bgcolor: alpha("#f44336", 0.1), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <Box sx={{ p: 2, borderRadius: 2.5, border: `1.5px solid ${alpha("#C9686D", 0.2)}`, bgcolor: "#fff", display: "flex", alignItems: "center", gap: 2 }}>
+            <Box sx={{ width: 48, height: 48, borderRadius: 2, bgcolor: alpha("#C9686D", 0.1), display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
               <DeleteForever sx={{ color: "#c62828", fontSize: 24 }} />
             </Box>
             <Box>
@@ -1318,22 +1318,22 @@ const DeleteConfirmationDialog = React.memo(({ open, onClose, leadsToDelete, onD
               value={confirmText} onChange={(e) => setConfirmText(e.target.value)}
               error={confirmText.length > 0 && !isConfirmed}
               helperText={confirmText.length > 0 && !isConfirmed ? "Text doesn't match" : ""}
-              sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2, "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: isConfirmed ? "#4caf50" : "#f44336" } } }}
-              InputProps={{ endAdornment: isConfirmed ? <InputAdornment position="end"><CheckCircle sx={{ color: "#4caf50" }} /></InputAdornment> : null }}
+              sx={{ "& .MuiOutlinedInput-root": { borderRadius: 2, "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: isConfirmed ? "#43976B" : "#C9686D" } } }}
+              InputProps={{ endAdornment: isConfirmed ? <InputAdornment position="end"><CheckCircle sx={{ color: "#43976B" }} /></InputAdornment> : null }}
             />
           </Box>
         </Stack>
       </DialogContent>
 
-      <DialogActions sx={{ px: { xs: 2.5, sm: 3 }, py: 2.5, borderTop: `1px solid ${alpha("#f44336", 0.1)}`, bgcolor: "#fff", gap: 1.5, flexDirection: { xs: "column-reverse", sm: "row" } }}>
+      <DialogActions sx={{ px: { xs: 2.5, sm: 3 }, py: 2.5, borderTop: `1px solid ${alpha("#C9686D", 0.1)}`, bgcolor: "#fff", gap: 1.5, flexDirection: { xs: "column-reverse", sm: "row" } }}>
         <Button onClick={handleClose} variant="outlined" fullWidth={isMobile} disabled={deleting}
-          sx={{ borderRadius: 2, borderColor: alpha("#f44336", 0.35), color: "#c62828", fontWeight: 600, px: 3, "&:hover": { borderColor: "#f44336", bgcolor: alpha("#f44336", 0.04) } }}>
+          sx={{ borderRadius: 2, borderColor: alpha("#C9686D", 0.35), color: "#c62828", fontWeight: 600, px: 3, "&:hover": { borderColor: "#C9686D", bgcolor: alpha("#C9686D", 0.04) } }}>
           Cancel
         </Button>
         <Button onClick={handleDelete} variant="contained" fullWidth={isMobile}
           disabled={!isConfirmed || deleting}
           startIcon={deleting ? <CircularProgress size={18} sx={{ color: "#fff" }} /> : <DeleteForever />}
-          sx={{ bgcolor: "#c62828", borderRadius: 2, fontWeight: 700, px: 3, boxShadow: isConfirmed ? `0 4px 14px ${alpha("#f44336", 0.4)}` : "none", "&:hover": { bgcolor: "#b71c1c" }, "&.Mui-disabled": { bgcolor: alpha("#f44336", 0.3), color: "#fff" } }}>
+          sx={{ bgcolor: "#c62828", borderRadius: 2, fontWeight: 700, px: 3, boxShadow: isConfirmed ? `0 4px 14px ${alpha("#C9686D", 0.4)}` : "none", "&:hover": { bgcolor: "#b71c1c" }, "&.Mui-disabled": { bgcolor: alpha("#C9686D", 0.3), color: "#fff" } }}>
           {deleting ? "Deleting..." : isMultiple ? `Delete ${leadsToDelete.length} Leads` : "Delete Lead"}
         </Button>
       </DialogActions>
@@ -1493,9 +1493,9 @@ const LeadOverview = () => {
       <TableRow key={lead._id} hover selected={isSelected} sx={{ "&:hover": { bgcolor: alpha(PRIMARY_COLOR, 0.02) }, "&.Mui-selected": { bgcolor: alpha(PRIMARY_COLOR, 0.08) } }}>
         <TableCell padding="checkbox">{permissions.bulkActions && <Checkbox checked={isSelected} onChange={() => handleSelectLead(lead._id)} sx={{ color: PRIMARY_COLOR, "&.Mui-checked": { color: PRIMARY_COLOR } }} />}</TableCell>
         <TableCell>
-          <Box display="flex" alignItems="center" gap={2}>
-            <Avatar sx={{ bgcolor: PRIMARY_COLOR }}>{lead.firstName?.[0]}</Avatar>
-            <Box><Typography variant="body1" fontWeight={600}>{lead.firstName} {lead.lastName}</Typography><Typography variant="caption" color="text.secondary">{lead.email}</Typography></Box>
+          <Box display="flex" alignItems="center" gap={1.5}>
+            <Avatar sx={{ bgcolor: "#DCE8FA", color: "#3E68AD", fontWeight: 700, fontSize: "0.9rem" }}>{lead.firstName?.[0]}</Avatar>
+            <Box><Typography variant="body2" fontWeight={600} color="#141C2B">{lead.firstName} {lead.lastName}</Typography><Typography variant="caption" color="#6C7A8E">{lead.email}</Typography></Box>
           </Box>
         </TableCell>
         <TableCell><Box display="flex" alignItems="center" gap={1}><Phone fontSize="small" sx={{ color: "text.secondary" }} /><Typography variant="body2">{lead.phone || "Not set"}</Typography></Box></TableCell>
@@ -1505,8 +1505,8 @@ const LeadOverview = () => {
             const assignedPerson = getAssignedPerson(lead);
             return assignedPerson ? (
               <Box display="flex" alignItems="center" gap={1}>
-                <Avatar sx={{ width: 24, height: 24, fontSize: 12, bgcolor: PRIMARY_COLOR }}>{assignedPerson.initial}</Avatar>
-                <Box><Typography variant="body2">{assignedPerson.name}</Typography><Typography variant="caption" color="text.secondary">{assignedPerson.role}</Typography></Box>
+                <Avatar sx={{ width: 28, height: 28, fontSize: 12, bgcolor: "#E3EAF5", color: "#3B4859", fontWeight: 700 }}>{assignedPerson.initial}</Avatar>
+                <Box><Typography variant="body2" fontWeight={500} color="#141C2B" noWrap>{assignedPerson.name}</Typography><Typography variant="caption" color="#6C7A8E">{assignedPerson.role}</Typography></Box>
               </Box>
             ) : <Typography variant="body2" color="text.secondary">Unassigned</Typography>;
           })()}
@@ -1517,7 +1517,7 @@ const LeadOverview = () => {
             <Tooltip title="View Details"><IconButton size="small" onClick={() => openViewDialog(lead)} sx={{ bgcolor: alpha(PRIMARY_COLOR, 0.1), color: PRIMARY_COLOR, "&:hover": { bgcolor: alpha(PRIMARY_COLOR, 0.2) } }}><Visibility fontSize="small" /></IconButton></Tooltip>
             {permissions.edit && <Tooltip title="Edit Lead"><IconButton size="small" onClick={() => openEditDialog(lead)} sx={{ bgcolor: alpha(PRIMARY_COLOR, 0.1), color: PRIMARY_COLOR, "&:hover": { bgcolor: alpha(PRIMARY_COLOR, 0.2) } }}><Edit fontSize="small" /></IconButton></Tooltip>}
             {permissions.assign && <Tooltip title="Assign Lead"><IconButton size="small" onClick={() => openAssignDialog(lead)} sx={{ bgcolor: alpha(PRIMARY_COLOR, 0.1), color: PRIMARY_COLOR, "&:hover": { bgcolor: alpha(PRIMARY_COLOR, 0.2) } }}><AssignmentInd fontSize="small" /></IconButton></Tooltip>}
-            {permissions.delete && <Tooltip title="Delete Lead"><IconButton size="small" onClick={() => { if (window.confirm(`Delete ${lead.firstName} ${lead.lastName}?`)) handleDeleteSingleLead(lead._id); }} sx={{ bgcolor: alpha("#f44336", 0.1), color: "#f44336", "&:hover": { bgcolor: alpha("#f44336", 0.2) } }}><Delete fontSize="small" /></IconButton></Tooltip>}
+            {permissions.delete && <Tooltip title="Delete Lead"><IconButton size="small" onClick={() => { if (window.confirm(`Delete ${lead.firstName} ${lead.lastName}?`)) handleDeleteSingleLead(lead._id); }} sx={{ bgcolor: alpha("#C9686D", 0.1), color: "#C9686D", "&:hover": { bgcolor: alpha("#C9686D", 0.2) } }}><Delete fontSize="small" /></IconButton></Tooltip>}
           </Box>
         </TableCell>
       </TableRow>
@@ -1535,30 +1535,30 @@ const LeadOverview = () => {
   }, [loading, leads, hasFilters, permissions, openViewDialog, openEditDialog, openAssignDialog, handleDeleteSingleLead, isMobile, handleResetFilters]);
 
   return (
-    <Box ref={containerRef} sx={{ p: { xs: 1.5, sm: 2, md: 3 }, minHeight: "100vh", pb: { xs: 8, sm: 3 }, bgcolor: "#f8fafc" }}>
+    <Box ref={containerRef} sx={{ width: "100%", pb: { xs: 8, sm: 3 } }}>
       <MobileFilterDrawer open={mobileFilterOpen} onClose={() => setMobileFilterOpen(false)} period={period} setPeriod={setPeriod} statusFilter={statusFilter} setStatusFilter={setStatusFilter} handleClearFilters={handleClearFiltersMobile} searchQuery={searchTerm} setSearchQuery={setSearchTerm} activeFilterCount={activeFilterCount} />
 
-      {/* Header */}
-      <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, mb: 3, borderRadius: 3, background: `linear-gradient(135deg, ${PRIMARY_COLOR} 0%, ${SECONDARY_COLOR} 100%)`, color: "#fff" }}>
+      {/* Clean Light Page Header matching Dashboard */}
+      <Box sx={{ mb: 3 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
-          <Box display="flex" alignItems="center" gap={2}>
-            <Avatar sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff" }}><Groups /></Avatar>
+          <Box display="flex" alignItems="center" gap={1.75}>
+            <Avatar sx={{ bgcolor: "#DCE8FA", color: PRIMARY_COLOR, width: 44, height: 44 }}><Groups /></Avatar>
             <Box>
-              <Typography variant={isMobile ? "h6" : "h5"} fontWeight={700} gutterBottom>Lead Management</Typography>
-              <Typography variant="body2" sx={{ opacity: 0.9, fontSize: { xs: "0.75rem", sm: "0.875rem" } }}>Total {totalLeads} leads • {permissions.label} view</Typography>
+              <Typography variant={isMobile ? "h5" : "h4"} sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", fontSize: { xs: "1.35rem", sm: "1.6rem", md: "1.85rem" }, lineHeight: 1.2 }}>Lead Management</Typography>
+              <Typography variant="body2" sx={{ color: "#6C7A8E", fontSize: { xs: "0.8rem", sm: "0.9rem" }, mt: 0.25 }}>Total {totalLeads} leads • {permissions.label} view</Typography>
             </Box>
           </Box>
           <Box sx={{ display: "flex", gap: 1 }}>
             {isMobile && (
-              <Button variant="contained" startIcon={<FilterAlt />} onClick={() => setMobileFilterOpen(true)} size="small" sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.3)" }, position: "relative" }}>
+              <Button variant="outlined" startIcon={<FilterAlt />} onClick={() => setMobileFilterOpen(true)} size="small" sx={{ bgcolor: "#FFFFFF", borderColor: "#E6ECF4", color: "#4A596D", borderRadius: "999px", px: 2, "&:hover": { bgcolor: "#EDF3FA", borderColor: "#D2E1F4" }, position: "relative" }}>
                 Filter
-                {activeFilterCount > 0 && <Badge badgeContent={activeFilterCount} color="error" sx={{ position: "absolute", top: -8, right: -8, "& .MuiBadge-badge": { fontSize: "0.6rem", minWidth: 16, height: 16 } }} />}
+                {activeFilterCount > 0 && <Badge badgeContent={activeFilterCount} color="error" sx={{ position: "absolute", top: -6, right: -6, "& .MuiBadge-badge": { fontSize: "0.6rem", minWidth: 16, height: 16 } }} />}
               </Button>
             )}
-            <Button variant="contained" startIcon={<Add />} onClick={addLeads} size={isMobile ? "small" : "medium"} sx={{ bgcolor: "rgba(255,255,255,0.2)", color: "#fff", "&:hover": { bgcolor: "rgba(255,255,255,0.3)" } }}>Add Lead</Button>
+            <Button variant="contained" startIcon={<Add />} onClick={addLeads} size={isMobile ? "small" : "medium"} sx={{ bgcolor: PRIMARY_COLOR, color: "#fff", borderRadius: "999px", px: 2.5, boxShadow: "none", "&:hover": { bgcolor: SECONDARY_COLOR, boxShadow: "0 4px 12px rgba(79,124,195,0.25)" } }}>Add Lead</Button>
           </Box>
         </Stack>
-      </Paper>
+      </Box>
 
       {/* Desktop Filters */}
       {!isMobile && (
@@ -1649,9 +1649,9 @@ const LeadOverview = () => {
                   <TableRow>
                     <TableCell padding="checkbox">{permissions.bulkActions && <Checkbox indeterminate={selectedCount > 0 && selectedCount < leads.length} checked={selectAll} onChange={handleSelectAll} sx={{ color: PRIMARY_COLOR, "&.Mui-checked": { color: PRIMARY_COLOR } }} />}</TableCell>
                     {[{ label: "Lead", key: "firstName", sortable: true }, { label: "Contact", sortable: false }, { label: "Status", key: "status", sortable: true }, { label: "Assigned To", key: "assignedUser", sortable: true }, { label: "Created Date", key: "createdAt", sortable: true }, { label: "Actions", sortable: false }].map((col) => (
-                      <TableCell key={col.label}>
-                        <Box display="flex" alignItems="center" gap={1}>
-                          <Typography variant="subtitle2" fontWeight={600}>{col.label}</Typography>
+                      <TableCell key={col.label} sx={{ whiteSpace: "nowrap" }}>
+                        <Box display="flex" alignItems="center" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
+                          <Typography variant="subtitle2" fontWeight={600} sx={{ whiteSpace: "nowrap", color: "#4A596D", fontSize: "0.8rem" }}>{col.label}</Typography>
                           {col.sortable && <IconButton size="small" onClick={() => handleSort(col.key)} sx={{ color: sortBy === col.key ? PRIMARY_COLOR : "inherit" }}><Sort /></IconButton>}
                         </Box>
                       </TableCell>

@@ -112,8 +112,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { format, parseISO, isValid, subDays, subMonths } from "date-fns";
 import { useNavigate } from "react-router-dom";
 
-const PRIMARY_COLOR = "#4569ea";
-const SECONDARY_COLOR = "#1a237e";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#3E68AD";
 const SUCCESS = "#22c55e";
 const WARNING = "#f59e0b";
 const DANGER = "#ef4444";
@@ -150,8 +150,8 @@ const ATTENDANCE_STATUS = {
   },
   holiday: {
     label: "Holiday",
-    color: "#3b82f6",
-    bgColor: alpha("#3b82f6", 0.1),
+    color: "#4E86C6",
+    bgColor: alpha("#4E86C6", 0.1),
   },
 };
 
@@ -224,8 +224,8 @@ const REPORT_CONFIGS = [
     description: "Installation completion metrics and progress",
     icon: <Build />,
     endpoint: "/report/installations",
-    color: "#4caf50",
-    bgColor: alpha("#4caf50", 0.1),
+    color: "#43976B",
+    bgColor: alpha("#43976B", 0.1),
     columns: [
       { field: "customerName", label: "Customer", type: "string" },
       { field: "status", label: "Status", type: "status" },
@@ -246,8 +246,8 @@ const REPORT_CONFIGS = [
     description: "Expense tracking and approval status",
     icon: <ReceiptLong />,
     endpoint: "/report/expenses",
-    color: "#ff9800",
-    bgColor: alpha("#ff9800", 0.1),
+    color: "#C98A45",
+    bgColor: alpha("#C98A45", 0.1),
     columns: [
       { field: "title", label: "Title", type: "string" },
       { field: "amount", label: "Amount", type: "amount" },
@@ -1663,7 +1663,7 @@ export default function ReportsPage() {
         p: { xs: 1.5, sm: 2, md: 3 },
         minHeight: "100vh",
         pb: { xs: 8, sm: 3 },
-        bgcolor: "#f8fafc",
+        bgcolor: "transparent",
       }}
     >
       {/* Mobile Filter Drawer */}
@@ -1676,15 +1676,12 @@ export default function ReportsPage() {
         activeFilterCount={activeFilterCount}
       />
 
-      {/* Header with Gradient Background */}
+      {/* Clean Light Page Header */}
       <Paper
         elevation={0}
         sx={{
-          p: { xs: 2, sm: 3 },
           mb: 3,
-          borderRadius: 3,
-          background: `linear-gradient(135deg, ${PRIMARY_COLOR} 0%, ${SECONDARY_COLOR} 100%)`,
-          color: "#fff",
+          bgcolor: "transparent",
         }}
       >
         <Stack
@@ -1695,9 +1692,8 @@ export default function ReportsPage() {
         >
           <Box>
             <Typography
-              variant={isMobile ? "h6" : "h5"}
-              fontWeight={700}
-              gutterBottom
+              variant={isMobile ? "h5" : "h4"}
+              sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.4 }}
             >
               Reports Dashboard
             </Typography>
@@ -1710,8 +1706,8 @@ export default function ReportsPage() {
               <Typography
                 variant="body2"
                 sx={{
-                  opacity: 0.9,
-                  fontSize: { xs: "0.7rem", sm: "0.875rem" },
+                  color: "#6C7A8E",
+                  fontSize: { xs: "0.78rem", sm: "0.875rem" },
                 }}
               >
                 Viewing as:
@@ -1721,11 +1717,11 @@ export default function ReportsPage() {
                 label={roleConfig.label}
                 size="small"
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
+                  bgcolor: "#DCE8FA",
+                  color: "#4F7CC3",
                   fontWeight: 600,
-                  height: { xs: 20, sm: 24 },
-                  "& .MuiChip-icon": { color: "#fff" },
+                  height: { xs: 22, sm: 24 },
+                  "& .MuiChip-icon": { color: "#4F7CC3" },
                 }}
               />
             </Stack>
@@ -1734,14 +1730,17 @@ export default function ReportsPage() {
           <Box sx={{ display: "flex", gap: 1 }}>
             {isMobile && (
               <Button
-                variant="contained"
+                variant="outlined"
                 startIcon={<FilterAlt />}
                 onClick={() => setMobileFilterOpen(true)}
                 size="small"
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  bgcolor: "#FFFFFF",
+                  borderColor: "#E6ECF4",
+                  color: "#4A596D",
+                  borderRadius: "999px",
+                  px: 2,
+                  "&:hover": { bgcolor: "#EDF3FA" },
                   position: "relative",
                 }}
               >
@@ -1752,8 +1751,8 @@ export default function ReportsPage() {
                     color="error"
                     sx={{
                       position: "absolute",
-                      top: -8,
-                      right: -8,
+                      top: -6,
+                      right: -6,
                       "& .MuiBadge-badge": {
                         fontSize: "0.6rem",
                         minWidth: 16,
@@ -1771,9 +1770,12 @@ export default function ReportsPage() {
               disabled={loading}
               size={isMobile ? "small" : "medium"}
               sx={{
-                bgcolor: "rgba(255,255,255,0.2)",
-                color: "#fff",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                bgcolor: "#DCE8FA",
+                color: "#4F7CC3",
+                borderRadius: "999px",
+                px: 2.25,
+                boxShadow: "none",
+                "&:hover": { bgcolor: "#CDE0F7", boxShadow: "none" },
               }}
             >
               Refresh
@@ -1788,9 +1790,12 @@ export default function ReportsPage() {
               }
               size={isMobile ? "small" : "medium"}
               sx={{
-                bgcolor: "rgba(255,255,255,0.2)",
+                bgcolor: PRIMARY_COLOR,
                 color: "#fff",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                borderRadius: "999px",
+                px: 2.25,
+                boxShadow: "none",
+                "&:hover": { bgcolor: SECONDARY_COLOR, boxShadow: "0 4px 12px rgba(79,124,195,0.25)" },
               }}
             >
               {isMobile ? "Download" : "Download All"}

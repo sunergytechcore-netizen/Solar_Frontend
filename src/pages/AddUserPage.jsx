@@ -49,36 +49,36 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { motion, AnimatePresence } from "framer-motion";
 
-const PRIMARY_COLOR = "#3a5ac8";
-const SECONDARY_COLOR = "#2c489e";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#335894";
 
 const ROLE_CONFIG = {
   Head_office: {
     label: "Head Office",
     icon: <Security />,
     description: "Full system access and administration rights",
-    color: "#3a5ac8",
+    color: "#3E68AD",
     shortDesc: "Admin Access",
   },
   ZSM: {
     label: "Zonal Sales Manager",
     icon: <Group />,
     description: "Manage regional teams and operations",
-    color: "#3a5ac8",
+    color: "#3E68AD",
     shortDesc: "Regional Manager",
   },
   ASM: {
     label: "Area Sales Manager",
     icon: <Group />,
     description: "Manage local teams and field operations",
-    color: "#3a5ac8",
+    color: "#3E68AD",
     shortDesc: "Area Manager",
   },
   TEAM: {
     label: "Team Member",
     icon: <Person />,
     description: "Field operations and lead management",
-    color: "#3a5ac8",
+    color: "#3E68AD",
     shortDesc: "Field Executive",
   },
 };

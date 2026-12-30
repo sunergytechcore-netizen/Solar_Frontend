@@ -6,7 +6,7 @@ import {
 } from "@mui/material";
 import { BatteryChargingFull, BatteryAlert } from "@mui/icons-material";
 
-const PRIMARY = "#136dec";
+const PRIMARY = "#4F7CC3";
 const SUCCESS = "#22c55e";
 
 export const BatteryPermissionDialog = ({ open, onAllow, onDeny, requesting, error }) => {

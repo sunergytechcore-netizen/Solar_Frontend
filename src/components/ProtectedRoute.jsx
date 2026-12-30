@@ -30,10 +30,10 @@ const ProtectedRoute = ({
           justifyContent: 'center',
           alignItems: 'center',
           minHeight: '100vh',
-          backgroundColor: '#f5f5f5'
+          backgroundColor: '#F1F5FA'
         }}
       >
-        <CircularProgress size={60} sx={{ color: '#ff8c00' }} />
+        <CircularProgress size={48} sx={{ color: '#4F7CC3' }} />
       </Box>
     );
   }
@@ -64,8 +64,13 @@ const ProtectedRoute = ({
   // Check if user's role is allowed for this route
   if (allowedRoles.length > 0 && !allowedRoles.includes(userRole)) {
     console.warn(`User role ${userRole} not allowed for this route`);
-    
-    // Redirect to dashboard (since all roles use the same dashboard)
+
+    if (location.pathname === '/dashboard') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      return <Navigate to="/login" replace />;
+    }
+
     return <Navigate to="/dashboard" replace />;
   }
 

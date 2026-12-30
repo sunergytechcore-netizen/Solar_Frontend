@@ -109,8 +109,8 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 
-const PRIMARY_COLOR = "#4569ea";
-const SECONDARY_COLOR = "#1a237e";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#3E68AD";
 
 // Period Options
 const PERIOD_OPTIONS = [
@@ -530,83 +530,106 @@ const MobileFilterDrawer = ({
 };
 
 // ========== SUMMARY CARD ==========
+// Component: Summary Card (Unified Dashboard Style)
 const SummaryCard = ({ title, value, icon, color, trend, trendDirection, index }) => (
-  <Fade in={true} timeout={500 + index * 100}>
+  <Fade in={true} timeout={400 + index * 80}>
     <Paper
       elevation={0}
       sx={{
-        p: { xs: 1.5, sm: 2, md: 2.5 },
-        borderRadius: 3,
-        border: `1px solid ${alpha(color, 0.1)}`,
-        boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
-        transition: "transform 0.2s",
+        p: { xs: 2, sm: 2.25, md: 2.5 },
+        borderRadius: "18px",
+        bgcolor: "#FFFFFF",
+        border: "1px solid #E6ECF4",
+        boxShadow: "0 4px 18px rgba(30, 58, 95, 0.045)",
+        height: "100%",
+        transition: "transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease",
         "&:hover": {
           transform: "translateY(-2px)",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.1)",
+          boxShadow: "0 10px 28px rgba(79, 124, 195, 0.12)",
+          borderColor: "#D2E1F4",
         },
       }}
     >
-      <Stack spacing={1}>
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Box
-            sx={{
-              width: { xs: 32, sm: 40, md: 48 },
-              height: { xs: 32, sm: 40, md: 48 },
-              borderRadius: { xs: 1.5, sm: 2 },
-              bgcolor: alpha(color, 0.1),
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: color,
-            }}
-          >
-            {React.cloneElement(icon, {
-              sx: { fontSize: { xs: 16, sm: 20, md: 24 } },
-            })}
-          </Box>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          gap: 1.5,
+          mb: 1.75,
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
           <Typography
-            variant="h4"
-            fontWeight={700}
             sx={{
-              color: color,
-              fontSize: { xs: "1.25rem", sm: "1.5rem", md: "2rem" },
+              fontWeight: 700,
+              color: "#141C2B",
+              fontSize: { xs: "1.4rem", sm: "1.7rem", md: "1.9rem" },
+              lineHeight: 1.15,
+              letterSpacing: "-0.025em",
+              mb: 0.4,
             }}
           >
             {value}
           </Typography>
-        </Box>
-        <Box>
           <Typography
-            variant="subtitle2"
-            fontWeight={600}
-            sx={{ fontSize: { xs: "0.75rem", sm: "0.875rem" } }}
+            sx={{
+              fontWeight: 500,
+              color: "#4A596D",
+              fontSize: { xs: "0.78rem", sm: "0.86rem" },
+            }}
           >
             {title}
           </Typography>
-          {trend && (
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{
-                fontSize: { xs: "0.6rem", sm: "0.7rem" },
-                display: "flex",
-                alignItems: "center",
-                gap: 0.5,
-              }}
-            >
-              {trendDirection === "up" && <ArrowUpward sx={{ fontSize: 12, color: "#4caf50" }} />}
-              {trendDirection === "down" && <ArrowDownward sx={{ fontSize: 12, color: "#f44336" }} />}
-              {trend}
-            </Typography>
-          )}
         </Box>
-      </Stack>
+        <Box
+          sx={{
+            width: { xs: 38, sm: 44, md: 48 },
+            height: { xs: 38, sm: 44, md: 48 },
+            borderRadius: "50%",
+            bgcolor: alpha(color, 0.14),
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: color,
+            flexShrink: 0,
+          }}
+        >
+          {React.cloneElement(icon, {
+            sx: { fontSize: { xs: 18, sm: 21, md: 22 } },
+          })}
+        </Box>
+      </Box>
+      {trend && (
+        <Box
+          sx={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 0.4,
+            px: 1,
+            py: 0.25,
+            borderRadius: "999px",
+            bgcolor:
+              trendDirection === "up"
+                ? "#DDF3E6"
+                : trendDirection === "down"
+                  ? "#FDEED9"
+                  : "#F1F5FA",
+            color:
+              trendDirection === "up"
+                ? "#43976B"
+                : trendDirection === "down"
+                  ? "#C98A45"
+                  : "#6C7A8E",
+            fontSize: "0.72rem",
+            fontWeight: 600,
+          }}
+        >
+          {trendDirection === "up" && <ArrowUpward sx={{ fontSize: 12 }} />}
+          {trendDirection === "down" && <ArrowDownward sx={{ fontSize: 12 }} />}
+          <span>{trend}</span>
+        </Box>
+      )}
     </Paper>
   </Fade>
 );
@@ -1262,10 +1285,8 @@ export default function LeadFunnelDashboard() {
     <Box
       ref={containerRef}
       sx={{
-        p: { xs: 1.5, sm: 2, md: 3 },
-        minHeight: "100vh",
+        width: "100%",
         pb: { xs: 8, sm: 3 },
-        bgcolor: "#f8fafc",
       }}
     >
       {/* Mobile Filter Drawer */}
@@ -1284,17 +1305,8 @@ export default function LeadFunnelDashboard() {
         activeFilterCount={activeFilterCount}
       />
 
-      {/* Header with Gradient Background */}
-      <Paper
-        elevation={0}
-        sx={{
-          p: { xs: 2, sm: 3 },
-          mb: 3,
-          borderRadius: 3,
-          background: `linear-gradient(135deg, ${PRIMARY_COLOR} 0%, ${SECONDARY_COLOR} 100%)`,
-          color: "#fff",
-        }}
-      >
+      {/* Clean Light Page Header matching Dashboard */}
+      <Box sx={{ mb: 3 }}>
         <Stack
           direction={{ xs: "column", sm: "row" }}
           spacing={2}
@@ -1303,17 +1315,23 @@ export default function LeadFunnelDashboard() {
         >
           <Box>
             <Typography
-              variant={isMobile ? "h6" : "h5"}
-              fontWeight={700}
-              gutterBottom
+              variant={isMobile ? "h5" : "h4"}
+              sx={{
+                fontWeight: 700,
+                color: "#141C2B",
+                letterSpacing: "-0.025em",
+                fontSize: { xs: "1.35rem", sm: "1.6rem", md: "1.85rem" },
+                lineHeight: 1.2,
+                mb: 0.5,
+              }}
             >
               Lead Funnel Dashboard
             </Typography>
             <Typography
               variant="body2"
               sx={{
-                opacity: 0.9,
-                fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                color: "#6C7A8E",
+                fontSize: { xs: "0.82rem", sm: "0.92rem" },
               }}
             >
               Track and manage leads through the entire sales pipeline
@@ -1323,14 +1341,17 @@ export default function LeadFunnelDashboard() {
           <Box sx={{ display: "flex", gap: 1 }}>
             {isMobile && (
               <Button
-                variant="contained"
+                variant="outlined"
                 startIcon={<FilterAlt />}
                 onClick={() => setMobileFilterOpen(true)}
                 size="small"
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  bgcolor: "#FFFFFF",
+                  borderColor: "#E6ECF4",
+                  color: "#4A596D",
+                  borderRadius: "999px",
+                  px: 2,
+                  "&:hover": { bgcolor: "#EDF3FA", borderColor: "#D2E1F4" },
                   position: "relative",
                 }}
               >
@@ -1341,8 +1362,8 @@ export default function LeadFunnelDashboard() {
                     color="error"
                     sx={{
                       position: "absolute",
-                      top: -8,
-                      right: -8,
+                      top: -6,
+                      right: -6,
                       "& .MuiBadge-badge": {
                         fontSize: "0.6rem",
                         minWidth: 16,
@@ -1360,16 +1381,19 @@ export default function LeadFunnelDashboard() {
               disabled={loading}
               size={isMobile ? "small" : "medium"}
               sx={{
-                bgcolor: "rgba(255,255,255,0.2)",
-                color: "#fff",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                bgcolor: "#DCE8FA",
+                color: "#4F7CC3",
+                borderRadius: "999px",
+                px: 2.25,
+                boxShadow: "none",
+                "&:hover": { bgcolor: "#CDE0F7", boxShadow: "none" },
               }}
             >
               Refresh
             </Button>
           </Box>
         </Stack>
-      </Paper>
+      </Box>
 
       {/* Stats Overview Cards */}
       <Grid container spacing={isMobile ? 1.5 : 2} sx={{ mb: 3 }}>
@@ -1389,7 +1413,7 @@ export default function LeadFunnelDashboard() {
             title="Conversion Rate"
             value={stageProgression[0]?.rate || "0%"}
             icon={<TrendingUp />}
-            color="#4caf50"
+            color="#43976B"
             trend={stageProgression[0]?.value > 50 ? "Excellent" : "Needs improvement"}
             index={1}
           />
@@ -1399,7 +1423,7 @@ export default function LeadFunnelDashboard() {
             title="Avg. Stage Time"
             value="3.2 days"
             icon={<Speed />}
-            color="#ff9800"
+            color="#C98A45"
             trend="-0.5 days from last week"
             trendDirection="down"
             index={2}
@@ -1410,7 +1434,7 @@ export default function LeadFunnelDashboard() {
             title="Missed Leads"
             value={funnelData.funnel?.find((s) => s.stage === "Missed Leads")?.count || 0}
             icon={<Warning />}
-            color="#f44336"
+            color="#C9686D"
             trend="Requires attention"
             index={3}
           />
@@ -1456,12 +1480,12 @@ export default function LeadFunnelDashboard() {
       <Grid container spacing={3}>
         {/* Left Column - Stage Pipeline */}
         <Grid item xs={12} lg={4}>
-          <Card sx={{ borderRadius: 3, overflow: "hidden", height: "100%" }}>
-            <Box sx={{ p: 3, bgcolor: PRIMARY_COLOR, color: "white" }}>
-              <Typography variant="h6" fontWeight="bold">
+          <Card sx={{ borderRadius: "18px", overflow: "hidden", height: "100%", border: "1px solid #E6ECF4", boxShadow: "0 4px 18px rgba(30, 58, 95, 0.045)" }}>
+            <Box sx={{ px: 2.5, py: 2.25, bgcolor: "#FFFFFF", borderBottom: "1px solid #EBF0F6" }}>
+              <Typography variant="h6" sx={{ fontWeight: 700, color: "#141C2B", fontSize: "1.05rem" }}>
                 Lead Pipeline
               </Typography>
-              <Typography variant="body2" sx={{ opacity: 0.9 }}>
+              <Typography variant="body2" sx={{ color: "#6C7A8E", fontSize: "0.82rem", mt: 0.25 }}>
                 Stage progression overview
               </Typography>
             </Box>
@@ -1513,7 +1537,7 @@ export default function LeadFunnelDashboard() {
                               variant="caption"
                               fontWeight={600}
                               color={
-                                conversion.value > 30 ? "#4caf50" : "#ff9800"
+                                conversion.value > 30 ? "#43976B" : "#C98A45"
                               }
                             >
                               {conversion.rate}
@@ -1528,7 +1552,7 @@ export default function LeadFunnelDashboard() {
                               bgcolor: "#e0e0e0",
                               "& .MuiLinearProgress-bar": {
                                 bgcolor:
-                                  conversion.value > 30 ? "#4caf50" : "#ff9800",
+                                  conversion.value > 30 ? "#43976B" : "#C98A45",
                                 borderRadius: 2,
                               },
                             }}
@@ -1559,14 +1583,13 @@ export default function LeadFunnelDashboard() {
 
         {/* Right Column - Stage Details */}
         <Grid item xs={12} lg={8}>
-          <Card sx={{ borderRadius: 3, overflow: "hidden", height: "100%" }}>
+          <Card sx={{ borderRadius: "18px", overflow: "hidden", height: "100%", border: "1px solid #E6ECF4", boxShadow: "0 4px 18px rgba(30, 58, 95, 0.045)" }}>
             {/* Stage Header */}
             <Box
               sx={{
-                p: { xs: 2, sm: 3 },
-                bgcolor: alpha(stageConfig.color, 0.08),
-                borderLeft: { xs: "none", sm: `4px solid ${stageConfig.color}` },
-                borderTop: { xs: `4px solid ${stageConfig.color}`, sm: "none" },
+                p: { xs: 2, sm: 2.5 },
+                bgcolor: "#F8FAFD",
+                borderBottom: "1px solid #EBF0F6",
               }}
             >
               <Box
@@ -1577,44 +1600,57 @@ export default function LeadFunnelDashboard() {
                 gap={2}
               >
                 <Box>
-                  <Box display="flex" alignItems="center" gap={2} mb={1}>
-                    <Avatar sx={{ bgcolor: stageConfig.color, color: "white" }}>
+                  <Box display="flex" alignItems="center" gap={1.75} mb={1.5}>
+                    <Avatar
+                      sx={{
+                        bgcolor: "#DCE8FA",
+                        color: stageConfig.color,
+                        width: 44,
+                        height: 44,
+                      }}
+                    >
                       {stageConfig.icon}
                     </Avatar>
                     <Box>
-                      <Typography variant={isMobile ? "h6" : "h5"} fontWeight="bold">
+                      <Typography variant={isMobile ? "h6" : "h5"} sx={{ fontWeight: 700, color: "#141C2B" }}>
                         {selectedStage}
                       </Typography>
-                      <Typography color="text.secondary" variant="body2">
+                      <Typography sx={{ color: "#6C7A8E", fontSize: "0.85rem" }} variant="body2">
                         {stageConfig.description}
                       </Typography>
                     </Box>
                   </Box>
 
-                  <Box display="flex" alignItems="center" gap={3} mt={2}>
+                  <Box display="flex" alignItems="center" gap={4} mt={1.5}>
                     <Box>
                       <Typography
                         variant="h4"
-                        fontWeight="bold"
-                        color={stageConfig.color}
-                        sx={{ fontSize: { xs: "1.5rem", sm: "2rem" } }}
+                        sx={{
+                          fontWeight: 700,
+                          color: "#141C2B",
+                          fontSize: { xs: "1.45rem", sm: "1.75rem" },
+                          lineHeight: 1.15,
+                        }}
                       >
                         {currentStageData.count}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: "#6C7A8E", fontWeight: 500 }}>
                         Total Leads
                       </Typography>
                     </Box>
                     <Box>
                       <Typography
                         variant="h4"
-                        fontWeight="bold"
-                        color="text.primary"
-                        sx={{ fontSize: { xs: "1.5rem", sm: "2rem" } }}
+                        sx={{
+                          fontWeight: 700,
+                          color: "#141C2B",
+                          fontSize: { xs: "1.45rem", sm: "1.75rem" },
+                          lineHeight: 1.15,
+                        }}
                       >
                         {currentStageData.percentage}%
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: "#6C7A8E", fontWeight: 500 }}>
                         of Pipeline
                       </Typography>
                     </Box>
@@ -1992,37 +2028,49 @@ export default function LeadFunnelDashboard() {
 const StageItem = ({ stage, config, isSelected, onClick }) => {
   return (
     <Paper
+      elevation={0}
       onClick={onClick}
       sx={{
-        p: 2,
-        borderRadius: 2,
+        px: 1.75,
+        py: 1.5,
+        borderRadius: "14px",
         cursor: "pointer",
         display: "flex",
         alignItems: "center",
-        gap: 2,
-        transition: "all 0.2s",
-        border: `2px solid ${isSelected ? config.color : "transparent"}`,
-        bgcolor: isSelected ? alpha(config.color, 0.05) : "transparent",
+        gap: 1.5,
+        transition: "all 0.18s ease",
+        border: `1px solid ${isSelected ? "#C8DCF5" : "#EBF0F6"}`,
+        bgcolor: isSelected ? "#EDF3FA" : "#F8FAFD",
         "&:hover": {
-          bgcolor: alpha(config.color, 0.05),
-          transform: "translateX(4px)",
+          bgcolor: isSelected ? "#E5EEF9" : "#F1F5FA",
+          borderColor: "#D2E1F4",
         },
       }}
     >
       <Avatar
-        sx={{ bgcolor: config.color, color: "white", width: 40, height: 40 }}
+        sx={{
+          bgcolor: isSelected ? "#DCE8FA" : "#FFFFFF",
+          color: config.color,
+          border: isSelected ? "none" : "1px solid #E6ECF4",
+          width: 40,
+          height: 40,
+        }}
       >
         {config.icon}
       </Avatar>
-      <Box sx={{ flex: 1 }}>
-        <Typography variant="subtitle1" fontWeight={600}>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography
+          variant="subtitle2"
+          sx={{ fontWeight: isSelected ? 700 : 600, color: "#141C2B", fontSize: "0.9rem" }}
+          noWrap
+        >
           {stage.stage}
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "#6C7A8E" }}>
           {stage.count} leads • {stage.percentage}%
         </Typography>
       </Box>
-      <NavigateNext sx={{ color: "text.secondary" }} />
+      <NavigateNext sx={{ color: isSelected ? PRIMARY_COLOR : "#94A2B5", fontSize: 20 }} />
     </Paper>
   );
 };
@@ -2324,9 +2372,9 @@ const LeadDetailDialog = ({
     >
       <DialogTitle
         sx={{
-          bgcolor: PRIMARY_COLOR,
-          color: "white",
-          pb: 2,
+          bgcolor: "#FFFFFF",
+          borderBottom: "1px solid #E6ECF4",
+          py: 2,
           px: { xs: 2, sm: 3 },
         }}
       >
@@ -2335,14 +2383,14 @@ const LeadDetailDialog = ({
           alignItems="center"
           justifyContent="space-between"
         >
-          <Box display="flex" alignItems="center" gap={2}>
+          <Box display="flex" alignItems="center" gap={1.75}>
             <Avatar
               sx={{
-                bgcolor: "white",
+                bgcolor: "#DCE8FA",
                 color: PRIMARY_COLOR,
-                width: { xs: 40, sm: 48 },
-                height: { xs: 40, sm: 48 },
-                fontWeight: 600,
+                width: { xs: 40, sm: 44 },
+                height: { xs: 40, sm: 44 },
+                fontWeight: 700,
               }}
             >
               {lead.firstName?.[0] || "L"}
@@ -2350,24 +2398,27 @@ const LeadDetailDialog = ({
             <Box>
               <Typography
                 variant="h6"
-                fontWeight={700}
-                sx={{ fontSize: { xs: "1rem", sm: "1.25rem" } }}
+                sx={{ fontWeight: 700, color: "#141C2B", fontSize: { xs: "1rem", sm: "1.15rem" } }}
               >
                 {lead.firstName} {lead.lastName}
               </Typography>
               <Typography
                 variant="caption"
                 sx={{
-                  opacity: 0.9,
-                  fontSize: { xs: "0.7rem", sm: "0.75rem" },
+                  color: "#6C7A8E",
+                  fontSize: { xs: "0.72rem", sm: "0.78rem" },
                 }}
               >
                 Lead Details • {stage}
               </Typography>
             </Box>
           </Box>
-          <IconButton onClick={onClose} size="small" sx={{ color: "white" }}>
-            <Close />
+          <IconButton
+            onClick={onClose}
+            size="small"
+            sx={{ color: "#6C7A8E", bgcolor: "#F1F5FA", "&:hover": { bgcolor: "#E3EAF5" } }}
+          >
+            <Close fontSize="small" />
           </IconButton>
         </Stack>
       </DialogTitle>

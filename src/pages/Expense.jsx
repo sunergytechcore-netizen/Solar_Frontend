@@ -159,9 +159,9 @@ import { useNavigate } from "react-router-dom";
 // New Color Theme - Clean and Modern
 const COLORS = {
   primary: {
-    main: "#4569ea",
+    main: "#4F7CC3",
     light: "#60a5fa",
-    dark: "#1d4ed8",
+    dark: "#3E68AD",
     bg: "#eff6ff",
   },
   success: {
@@ -183,9 +183,9 @@ const COLORS = {
     bg: "#fef2f2",
   },
   info: {
-    main: "#2563eb",
+    main: "#4F7CC3",
     light: "#60a5fa",
-    dark: "#1d4ed8",
+    dark: "#3E68AD",
     bg: "#eff6ff",
   },
   neutral: {
@@ -3187,7 +3187,7 @@ export default function ExpensesPage() {
         p: { xs: 1.5, sm: 2, md: 3 },
         minHeight: "100vh",
         pb: { xs: 8, sm: 3 },
-        bgcolor: "#f8fafc",
+        bgcolor: "transparent",
       }}
     >
       {/* Mobile Filter Drawer */}

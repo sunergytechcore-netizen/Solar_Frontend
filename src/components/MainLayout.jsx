@@ -1,89 +1,90 @@
-// layouts/MainLayout.jsx
-import React, { useState, useEffect } from "react";
-import { Box, useTheme, useMediaQuery, Fab, Tooltip } from "@mui/material";
+// components/MainLayout.jsx
+import React, { useState, useEffect, useCallback } from "react";
+import { Box, useTheme, useMediaQuery, Fab, Tooltip, alpha } from "@mui/material";
 import { Menu as MenuIcon } from "@mui/icons-material";
 import Sidebar from "../components/Sidebar";
 import Topbar from "../components/Topbar";
-import '../MainLayout.css';
+import { PALETTE, LAYOUT, SHADOWS } from "../theme/designTokens";
+import "../MainLayout.css";
 
 const MainLayout = ({ children }) => {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
   const isTablet = useMediaQuery(theme.breakpoints.between("sm", "md"));
-  const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
-  
-  const [drawerOpen, setDrawerOpen] = useState(!isMobile);
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      const saved = localStorage.getItem("sidebarCollapsed");
+      return saved ? JSON.parse(saved) : false;
+    } catch {
+      return false;
+    }
+  });
 
-  const sidebarWidth = 280;
-  const collapsedWidth = 70;
+  useEffect(() => {
+    if (!isMobile && !isTablet) {
+      localStorage.setItem("sidebarCollapsed", JSON.stringify(isCollapsed));
+    }
+  }, [isCollapsed, isMobile, isTablet]);
 
-  // Handle responsive behavior
   useEffect(() => {
     if (!isMobile) {
-      setDrawerOpen(true);
-      setMobileOpen(false);
-    } else {
-      setDrawerOpen(false);
       setMobileOpen(false);
     }
   }, [isMobile]);
 
-  const toggleDrawer = () => {
-    if (isMobile) {
-      setMobileOpen(!mobileOpen);
-    } else {
-      setDrawerOpen(!drawerOpen);
-    }
-  };
+  const effectiveCollapsed = isCollapsed && !isMobile && !isTablet;
+  const activeSidebarWidth = isMobile
+    ? 0
+    : effectiveCollapsed
+      ? LAYOUT.sidebarCollapsedWidth
+      : LAYOUT.sidebarWidth;
 
-  const handleDrawerClose = () => {
+  const toggleDrawer = useCallback(() => {
+    if (isMobile) {
+      setMobileOpen((prev) => !prev);
+    } else {
+      setIsCollapsed((prev) => !prev);
+    }
+  }, [isMobile]);
+
+  const handleDrawerClose = useCallback(() => {
     if (isMobile) {
       setMobileOpen(false);
     }
-  };
+  }, [isMobile]);
 
-  // Calculate margin based on device and drawer state
-  const getContentMargin = () => {
-    if (isMobile) return 0;
-    if (isTablet) {
-      return drawerOpen ? `${sidebarWidth}px` : `${collapsedWidth}px`;
-    }
-    return drawerOpen ? `${sidebarWidth}px` : `${collapsedWidth}px`;
-  };
-
-  // Calculate width based on device and drawer state
-  const getContentWidth = () => {
-    if (isMobile) return "100%";
-    if (isTablet) {
-      return drawerOpen ? `calc(100% - ${sidebarWidth}px)` : `calc(100% - ${collapsedWidth}px)`;
-    }
-    return drawerOpen ? `calc(100% - ${sidebarWidth}px)` : `calc(100% - ${collapsedWidth}px)`;
-  };
+  const handleToggleCollapse = useCallback(() => {
+    setIsCollapsed((prev) => !prev);
+  }, []);
 
   return (
     <Box
       sx={{
         display: "flex",
         minHeight: "100vh",
-        bgcolor: "#f8f9fa",
+        bgcolor: PALETTE.canvas,
         overflow: "hidden",
         position: "relative",
       }}
     >
       {/* Topbar Component */}
-      <Topbar 
-        toggleDrawer={toggleDrawer} 
-        isMobile={isMobile} 
+      <Topbar
+        toggleDrawer={toggleDrawer}
+        isMobile={isMobile}
         isTablet={isTablet}
-        drawerOpen={isMobile ? mobileOpen : drawerOpen}
-        sidebarWidth={sidebarWidth}
-        collapsedWidth={collapsedWidth}
+        drawerOpen={!effectiveCollapsed}
+        sidebarWidth={LAYOUT.sidebarWidth}
+        collapsedWidth={LAYOUT.sidebarCollapsedWidth}
       />
-      
+
       {/* Sidebar Component */}
       <Sidebar
-        open={isMobile ? mobileOpen : drawerOpen}
+        open={isMobile ? mobileOpen : true}
+        isCollapsed={effectiveCollapsed}
+        onToggleCollapse={handleToggleCollapse}
         toggleDrawer={toggleDrawer}
         onClose={handleDrawerClose}
         isMobile={isMobile}
@@ -95,49 +96,44 @@ const MainLayout = ({ children }) => {
         component="main"
         sx={{
           flexGrow: 1,
-          width: "100%",
           minHeight: "100vh",
           transition: theme.transitions.create(["margin", "width"], {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
+            easing: theme.transitions.easing.easeInOut,
+            duration: 240,
           }),
-          marginLeft: getContentMargin(),
-          width: getContentWidth(),
+          marginLeft: 0,
+          width: isMobile ? "100%" : `calc(100% - ${activeSidebarWidth}px)`,
           pt: {
-            xs: "56px", // Mobile topbar height
-            sm: "64px", // Tablet/Desktop topbar height
+            xs: `${LAYOUT.topbarHeightMobile}px`,
+            sm: `${LAYOUT.topbarHeightDesktop}px`,
           },
           position: "relative",
           overflowY: "auto",
           overflowX: "hidden",
           height: "100vh",
-          bgcolor: "#f8f9fa",
+          bgcolor: PALETTE.canvas,
           display: "flex",
           justifyContent: "center",
         }}
       >
-        {/* Content Wrapper - Centered */}
+        {/* Content Wrapper */}
         <Box
           className="main-content-wrapper"
           sx={{
             width: "100%",
             maxWidth: {
               xs: "100%",
-              sm: "100%",
-              md: "calc(100% - 32px)",
-              lg: "1400px",
               xl: "1600px",
             },
             margin: "0 auto",
             px: {
-              xs: 1,
-              sm: 2,
-              md: 3,
-              lg: 4,
+              xs: 1.5,
+              sm: 2.5,
+              md: 3.5,
             },
             py: {
-              xs: 1,
-              sm: 2,
+              xs: 2,
+              sm: 2.5,
               md: 3,
             },
             boxSizing: "border-box",
@@ -156,15 +152,16 @@ const MainLayout = ({ children }) => {
             onClick={toggleDrawer}
             sx={{
               position: "fixed",
-              bottom: 80,
+              bottom: 76,
               right: 16,
               zIndex: 1100,
               display: { xs: "flex", sm: "none" },
-              bgcolor: "#4569ea",
+              bgcolor: PALETTE.primary,
+              color: "#FFFFFF",
               "&:hover": {
-                bgcolor: "#3a5ac8",
+                bgcolor: PALETTE.primaryHover,
               },
-              boxShadow: "0 4px 12px rgba(69, 105, 234, 0.3)",
+              boxShadow: `0 6px 18px ${alpha(PALETTE.primary, 0.35)}`,
             }}
           >
             <MenuIcon />
@@ -182,14 +179,10 @@ const MainLayout = ({ children }) => {
             right: 0,
             bottom: 0,
             zIndex: 1199,
-            backgroundColor: "rgba(0,0,0,0.5)",
-            backdropFilter: "blur(4px)",
-            transition: "all 0.3s ease",
-            animation: "fadeIn 0.3s ease",
-            "@keyframes fadeIn": {
-              from: { opacity: 0 },
-              to: { opacity: 1 },
-            },
+            backgroundColor: "rgba(20, 28, 43, 0.35)",
+            backdropFilter: "blur(3px)",
+            transition: "all 0.25s ease",
+            boxShadow: SHADOWS.none,
           }}
           onClick={handleDrawerClose}
         />

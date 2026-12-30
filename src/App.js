@@ -6,7 +6,8 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { ThemeProvider, createTheme, CssBaseline } from "@mui/material";
+import { ThemeProvider, CssBaseline } from "@mui/material";
+import theme from "./theme/theme";
 import { AuthProvider } from "./contexts/AuthContext";
 import { DashboardProvider } from "./contexts/DashboardContext";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -37,53 +38,6 @@ import MemberVisitHistory from "./pages/Membervisithistory";
 import TeamAttendance from "./pages/TeamAttendance";
 import Notifications from "./pages/Notifications";
 import LeaveManagement from "./pages/LeaveManagement";
-
-const theme = createTheme({
-  palette: {
-    primary: { main: "#3566bb", light: "#2172c9", dark: "#0a479b", contrastText: "#fff" },
-    secondary: { main: "#1a237e", light: "#534bae", dark: "#000051", contrastText: "#fff" },
-    background: { default: "#f8f9fa", paper: "#ffffff" },
-    error: { main: "#f44336" },
-    warning: { main: "#ff9800" },
-    info: { main: "#2196f3" },
-    success: { main: "#4caf50" },
-    text: { primary: "#1a1a1a", secondary: "#666666", disabled: "#999999" },
-    divider: "#e0e0e0",
-  },
-  typography: {
-    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
-    h1: { fontWeight: 700, fontSize: "2.5rem" },
-    h2: { fontWeight: 700, fontSize: "2rem" },
-    h3: { fontWeight: 600, fontSize: "1.75rem" },
-    h4: { fontWeight: 600, fontSize: "1.5rem" },
-    h5: { fontWeight: 600, fontSize: "1.25rem" },
-    h6: { fontWeight: 600, fontSize: "1rem" },
-    body1: { fontSize: "1rem", lineHeight: 1.5 },
-    body2: { fontSize: "0.875rem", lineHeight: 1.43 },
-    button: { fontWeight: 600, textTransform: "none" },
-  },
-  shape: { borderRadius: 12 },
-  components: {
-    MuiButton: {
-      styleOverrides: {
-        root: {
-          textTransform: "none", borderRadius: 12, fontWeight: 600, boxShadow: "none",
-          "&:hover": { boxShadow: "0 4px 12px rgba(255,140,0,0.3)" },
-        },
-        containedPrimary: {
-          background: "linear-gradient(45deg, #ff8c00 30%, #ff6b00 90%)",
-          "&:hover": { background: "linear-gradient(45deg, #ff6b00 30%, #ff5500 90%)" },
-        },
-      },
-    },
-    MuiCard: {
-      styleOverrides: { root: { borderRadius: 16, boxShadow: "0 4px 20px rgba(0,0,0,0.08)", overflow: "visible" } },
-    },
-    MuiDrawer: {
-      styleOverrides: { paper: { borderRadius: "0 20px 20px 0", borderRight: "none", boxShadow: "4px 0 20px rgba(0,0,0,0.1)" } },
-    },
-  },
-});
 
 function App() {
   return (
@@ -167,7 +121,7 @@ function App() {
                         />
 
                         <Route path="team-tracking" element={<ProtectedRoute allowedRoles={["Head_office","ZSM","ASM","TEAM"]}><TeamTracking /></ProtectedRoute>} />
-                       <Route path="member-history/:userId" element={<ProtectedRoute allowedRoles={["Head_office","ZSM","ASM","TEAM"]}><MemberVisitHistory /></ProtectedRoute>} />
+                        <Route path="member-history/:userId" element={<ProtectedRoute allowedRoles={["Head_office","ZSM","ASM","TEAM"]}><MemberVisitHistory /></ProtectedRoute>} />
                         <Route path="notifications" element={<ProtectedRoute allowedRoles={["Head_office","ZSM","ASM","TEAM"]}><Notifications /></ProtectedRoute>} />
                         <Route path="all-leads" element={<ProtectedRoute allowedRoles={["Head_office","ZSM","ASM","TEAM"]}><LeadOverview /></ProtectedRoute>} />
                         <Route path="*" element={<Navigate to="/dashboard" replace />} />

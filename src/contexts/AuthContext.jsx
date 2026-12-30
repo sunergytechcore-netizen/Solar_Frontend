@@ -6,6 +6,15 @@ import React, {
   useEffect,
   useCallback,
 } from "react";
+import {
+  buildCacheKey,
+  getCachedData,
+  setCachedData,
+  getInFlightRequest,
+  setInFlightRequest,
+  invalidateCacheByUrl,
+  clearApiCache,
+} from "../utils/apiCache";
 
 const AuthContext = createContext({});
 
@@ -17,6 +26,8 @@ const getApiBaseUrl = () => {
 
 const API_BASE_URL = getApiBaseUrl();
 
+
+const VALID_ROLES = ["Head_office", "ZSM", "ASM", "TEAM"];
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -42,7 +53,12 @@ export const AuthProvider = ({ children }) => {
 
     try {
       const parsedUser = JSON.parse(savedUser);
-      return !!(parsedUser && parsedUser.email && parsedUser.role);
+      return !!(
+        parsedUser &&
+        parsedUser.email &&
+        parsedUser.role &&
+        VALID_ROLES.includes(parsedUser.role)
+      );
     } catch {
       return false;
     }
@@ -61,6 +77,10 @@ export const AuthProvider = ({ children }) => {
         if (token && savedUser && isAuthenticated()) {
           const parsedUser = JSON.parse(savedUser);
           setUser(parsedUser);
+        } else if (token || savedUser) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          setUser(null);
         }
       } catch (error) {
         console.error("Init error:", error);
@@ -78,36 +98,73 @@ export const AuthProvider = ({ children }) => {
 
   const fetchAPI = useCallback(async (endpoint, options = {}) => {
     const token = localStorage.getItem("token");
+    const method = (options.method || "GET").toUpperCase();
+    const {
+      skipCache = false,
+      forceRefresh = false,
+      cacheTtlMs,
+      ...fetchOptions
+    } = options;
+
+    const isCacheableGet = method === "GET" && !skipCache;
+    const cacheKey = isCacheableGet ? buildCacheKey(endpoint) : null;
+
+    if (isCacheableGet && !forceRefresh) {
+      const cached = getCachedData(cacheKey);
+      if (cached !== null) {
+        return cached;
+      }
+      const inFlight = getInFlightRequest(cacheKey);
+      if (inFlight) {
+        return inFlight;
+      }
+    }
 
     const config = {
-      ...options,
+      ...fetchOptions,
+      method,
       headers: {
-        ...(options.body instanceof FormData
+        ...(fetchOptions.body instanceof FormData
           ? {}
           : { "Content-Type": "application/json" }),
         ...(token && { Authorization: `Bearer ${token}` }),
-        ...options.headers,
+        ...fetchOptions.headers,
       },
     };
 
-    try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
-      const data = await response.json();
+    const runRequest = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+        const data = await response.json();
 
-      if (!response.ok) {
-        if (response.status === 401) {
-          localStorage.clear();
-          setUser(null);
-          window.location.href = "/login";
+        if (!response.ok) {
+          if (response.status === 401) {
+            clearApiCache();
+            localStorage.clear();
+            setUser(null);
+            window.location.href = "/login";
+          }
+          throw new Error(data.message || "Request failed");
         }
-        throw new Error(data.message || "Request failed");
-      }
 
-      return data;
-    } catch (error) {
-      console.error(`API Error (${endpoint}):`, error);
-      throw error;
+        if (isCacheableGet) {
+          setCachedData(cacheKey, data, cacheTtlMs);
+        } else if (method !== "GET") {
+          invalidateCacheByUrl(endpoint);
+        }
+
+        return data;
+      } catch (error) {
+        console.error(`API Error (${endpoint}):`, error);
+        throw error;
+      }
+    };
+
+    const promise = runRequest();
+    if (isCacheableGet) {
+      return setInFlightRequest(cacheKey, promise);
     }
+    return promise;
   }, []);
 
   /* ===============================
@@ -174,6 +231,7 @@ export const AuthProvider = ({ children }) => {
   =============================== */
 
   const logout = useCallback(() => {
+    clearApiCache();
     localStorage.clear();
     setUser(null);
   }, []);

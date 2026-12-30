@@ -3,19 +3,19 @@
   import {
     Box, Typography, Button, Grid, Paper, Table, TableBody, TableCell,
     TableContainer, TableHead, TableRow, Avatar, Chip, IconButton, Stack,
-    Tooltip, alpha, useMediaQuery, useTheme, Divider, Badge, CircularProgress,
-    Skeleton,
+    Tooltip, alpha, useMediaQuery, useTheme, Badge, Skeleton, InputBase,
   } from "@mui/material";
   import {
-    FilterList, Add, Map as MapIcon, Groups, RadioButtonChecked, Storefront,
-    AssignmentLate, FileDownload, MoreVert, LocationOn, MyLocation,
-    TrendingUp, AccessTime, ChevronRight, Search, Refresh,
+    Add, Groups, RadioButtonChecked, Storefront,
+    AssignmentLate, LocationOn, MyLocation,
+    TrendingUp, AccessTime, ChevronRight, Search, Refresh, Close,
   } from "@mui/icons-material";
   import axios from "axios";
   import { useNavigate } from "react-router-dom";
+  import { buildCacheKey, getCachedData, setCachedData } from "../utils/apiCache";
 
   const API = "https://solar-backend-2-r6k9.onrender.com";
-  const PRIMARY = "#136dec";
+  const PRIMARY = "#4F7CC3";
 
   // ── Helpers ───────────────────────────────────────────────────────────────────
   const getAuthHeaders = () => ({
@@ -156,7 +156,7 @@
     return <span style={{ color: "#94a3b8" }}>Not punched in</span>;
   };
 
-  const avatarColors = ["#4569ea","#7c3aed","#0ea5e9","#f59e0b","#10b981","#f43f5e","#8b5cf6","#06b6d4"];
+  const avatarColors = ["#4F7CC3","#7c3aed","#0ea5e9","#f59e0b","#10b981","#f43f5e","#8b5cf6","#06b6d4"];
   const getAvatarColor = (name = "") => avatarColors[name.charCodeAt(0) % avatarColors.length];
 
   // Map dutyStatus from backend → UI status key
@@ -178,9 +178,9 @@
     },
     completed: {
       label: "Completed",
-      bg: alpha("#3b82f6", 0.1),
-      color: "#2563eb",
-      dotColor: "#3b82f6",
+      bg: alpha("#4E86C6", 0.1),
+      color: "#4F7CC3",
+      dotColor: "#4E86C6",
       pulse: false,
     },
     offline: {
@@ -203,6 +203,13 @@
       color: "#d97706",
       dotColor: "#f59e0b",
       pulse: true,
+    },
+    logged_out: {
+      label: "Logged Out",
+      bg: alpha("#ef4444", 0.1),
+      color: "#dc2626",
+      dotColor: "#dc2626",
+      pulse: false,
     },
   };
 
@@ -334,15 +341,69 @@
     </Paper>
   );
 
-  // ── Table Row Skeleton ────────────────────────────────────────────────────────
+  // ── Table Row Skeleton (matches all 7 real columns) ───────────────────────────
   const TableRowSkeleton = () => (
-    <TableRow>
-      {[1,2,3,4,5].map((i) => (
-        <TableCell key={i} sx={{ py: 2.25 }}>
-          <Skeleton variant="rectangular" height={36} sx={{ borderRadius: 1 }} />
-        </TableCell>
-      ))}
+    <TableRow sx={{ "&:last-child td": { borderBottom: "none" } }}>
+      {/* Team Member */}
+      <TableCell sx={{ pl: 3, py: 2 }}>
+        <Stack direction="row" spacing={1.75} alignItems="center">
+          <Skeleton variant="circular" width={42} height={42} sx={{ flexShrink: 0 }} />
+          <Box sx={{ minWidth: 120 }}>
+            <Skeleton variant="rectangular" width={128} height={13} sx={{ borderRadius: "6px", mb: 0.85, bgcolor: "#CED9E8" }} />
+            <Skeleton variant="rectangular" width={62} height={10} sx={{ borderRadius: "5px" }} />
+          </Box>
+        </Stack>
+      </TableCell>
+      {/* Status */}
+      <TableCell>
+        <Skeleton variant="rectangular" width={82} height={24} sx={{ borderRadius: "999px" }} />
+      </TableCell>
+      {/* Punch-In Location */}
+      <TableCell align="center">
+        <Skeleton variant="rectangular" width={150} height={13} sx={{ borderRadius: "6px", mx: "auto" }} />
+      </TableCell>
+      {/* Punch-In Time */}
+      <TableCell align="center">
+        <Skeleton variant="rectangular" width={76} height={13} sx={{ borderRadius: "6px", mx: "auto" }} />
+      </TableCell>
+      {/* Battery */}
+      <TableCell align="center">
+        <Skeleton variant="rectangular" width={58} height={24} sx={{ borderRadius: "999px", mx: "auto" }} />
+      </TableCell>
+      {/* Visits Today */}
+      <TableCell align="center">
+        <Skeleton variant="rectangular" width={54} height={24} sx={{ borderRadius: "999px", mx: "auto" }} />
+      </TableCell>
+      {/* Actions */}
+      <TableCell align="right" sx={{ pr: 3 }}>
+        <Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center">
+          <Skeleton variant="rectangular" width={34} height={32} sx={{ borderRadius: "8px" }} />
+          <Skeleton variant="rectangular" width={92} height={32} sx={{ borderRadius: "8px", bgcolor: "#CED9E8" }} />
+        </Stack>
+      </TableCell>
     </TableRow>
+  );
+
+  // ── Mobile Card Skeleton ──────────────────────────────────────────────────────
+  const MemberCardSkeleton = () => (
+    <Paper elevation={0} sx={{ p: 2, borderRadius: "16px", border: "1px solid #E6ECF4", bgcolor: "#fff" }}>
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.75 }}>
+        <Skeleton variant="circular" width={42} height={42} sx={{ flexShrink: 0 }} />
+        <Box sx={{ flex: 1 }}>
+          <Skeleton variant="rectangular" width="62%" height={14} sx={{ borderRadius: "6px", mb: 0.75, bgcolor: "#CED9E8" }} />
+          <Skeleton variant="rectangular" width="38%" height={10} sx={{ borderRadius: "5px" }} />
+        </Box>
+        <Skeleton variant="rectangular" width={72} height={22} sx={{ borderRadius: "999px" }} />
+      </Stack>
+      <Stack spacing={0.9} sx={{ mb: 1.75 }}>
+        <Skeleton variant="rectangular" width="85%" height={12} sx={{ borderRadius: "6px" }} />
+        <Skeleton variant="rectangular" width="52%" height={12} sx={{ borderRadius: "6px" }} />
+      </Stack>
+      <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Skeleton variant="rectangular" width={88} height={24} sx={{ borderRadius: "6px" }} />
+        <Skeleton variant="rectangular" width={78} height={28} sx={{ borderRadius: "8px", bgcolor: "#CED9E8" }} />
+      </Stack>
+    </Paper>
   );
 
   // ── Main Component ────────────────────────────────────────────────────────────
@@ -356,16 +417,30 @@
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [teamMembers, setTeamMembers] = useState([]);
+    const [searchQuery, setSearchQuery] = useState("");
     const [summary, setSummary] = useState({ total: 0, active: 0, visitsToday: 0, pending: 0 });
 
-    // ── Fetch Data ──────────────────────────────────────────────────────────────
-    const fetchData = useCallback(async (showSpinner = true) => {
+    // ── Fetch Data (with 60s user-scoped cache) ─────────────────────────────────
+    const fetchData = useCallback(async (showSpinner = true, forceRefresh = false) => {
+      const today = new Date().toISOString().split("T")[0];
+      const cacheKey = buildCacheKey(`/team-tracking/merged`, { date: today });
+
+      if (!forceRefresh) {
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+          setTeamMembers(cached.members || []);
+          setSummary(cached.summary || { total: 0, active: 0, visitsToday: 0, pending: 0 });
+          setLoading(false);
+          if (!showSpinner) setRefreshing(false);
+          return;
+        }
+      }
+
       if (showSpinner) setLoading(true);
       else setRefreshing(true);
 
       try {
         const headers = getAuthHeaders();
-        const today = new Date().toISOString().split("T")[0];
 
         // Step 1: Fetch team members
         let rawUsers = [];
@@ -467,7 +542,9 @@ try {
           const baseStatus = getDutyStatus(att, u);
           const trackingStatus = trackingStatusMap[uid] || null;
           const status =
-            baseStatus === "active" && trackingStatus?.derivedState === "location_off"
+            baseStatus === "active" && trackingStatus?.derivedState === "logged_out"
+              ? "logged_out"
+              : baseStatus === "active" && trackingStatus?.derivedState === "location_off"
               ? "location_off"
               : baseStatus === "active" && trackingStatus?.derivedState === "no_signal"
               ? "no_signal"
@@ -525,12 +602,14 @@ try {
         // Summary stats
         const activeCount = merged.filter((m) => m.status === "active").length;
         const totalVisits = Object.values(visitCountMap).reduce((a, b) => a + b, 0);
-        setSummary({
+        const computedSummary = {
           total: merged.length,
           active: activeCount,
           visitsToday: totalVisits,
           pending: merged.filter((m) => m.status === "offline").length,
-        });
+        };
+        setSummary(computedSummary);
+        setCachedData(cacheKey, { members: merged, summary: computedSummary }, 60 * 1000);
 
       } catch (err) {
         console.error("TeamTracking fetch error:", err);
@@ -542,11 +621,31 @@ try {
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
-    // Auto-refresh every 60s
+    // Auto-refresh every 60s (bypass cache to stay live)
     useEffect(() => {
-      const t = setInterval(() => fetchData(false), 60000);
+      const t = setInterval(() => fetchData(false, true), 60000);
       return () => clearInterval(t);
     }, [fetchData]);
+
+    const filteredMembers = teamMembers.filter((member) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return [
+        member.name,
+        member.role,
+        member.email,
+        member.phoneNumber,
+        member.location,
+        member.status,
+      ]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(q));
+    });
+
+    const handleSearchSubmit = (e) => {
+      if (e) e.preventDefault();
+      setPage(1);
+    };
 
     const paginationLabels = isMobile
       ? ["Prev", "1", "2", "3", "Next"]
@@ -557,8 +656,8 @@ try {
         title: "Total Members",
         value: loading ? "—" : String(summary.total),
         icon: <Groups />,
-        iconBg: alpha("#3b82f6", 0.1),
-        iconColor: "#2563eb",
+        iconBg: alpha("#4E86C6", 0.1),
+        iconColor: "#4F7CC3",
         sub: null,
       },
       {
@@ -603,7 +702,7 @@ try {
                 Team Tracking
               </Typography>
               <Tooltip title="Refresh">
-                <IconButton size="small" onClick={() => fetchData(false)} sx={{ color: "#64748b", borderRadius: "0.5rem" }}>
+                <IconButton size="small" onClick={() => fetchData(false, true)} sx={{ color: "#64748b", borderRadius: "0.5rem" }}>
                   <Refresh sx={{
                     fontSize: 20,
                     animation: refreshing ? "spin 0.8s linear infinite" : "none",
@@ -628,9 +727,71 @@ try {
                   Real-time field activity and team locations
                 </Typography>
               </Box>
-              <Stack direction="row" spacing={1.5} alignItems="center">
+              <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap">
+                <Box
+                  component="form"
+                  onSubmit={handleSearchSubmit}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    bgcolor: "#fff",
+                    border: "1px solid #D5DFEB",
+                    borderRadius: "999px",
+                    pl: 1.75,
+                    pr: 0.5,
+                    py: 0.4,
+                    width: { sm: 250, md: 300 },
+                    transition: "all 0.2s ease",
+                    "&:focus-within": {
+                      borderColor: PRIMARY,
+                      boxShadow: `0 0 0 3px ${alpha(PRIMARY, 0.14)}`,
+                    },
+                  }}
+                >
+                  <Search sx={{ fontSize: 18, color: "#94A2B5", mr: 1 }} />
+                  <InputBase
+                    placeholder="Search members..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    sx={{
+                      flex: 1,
+                      fontSize: "0.84rem",
+                      color: "#141C2B",
+                      "& input::placeholder": { color: "#94A2B5", opacity: 1 },
+                    }}
+                  />
+                  {searchQuery && (
+                    <IconButton
+                      size="small"
+                      onClick={() => setSearchQuery("")}
+                      sx={{ color: "#94A2B5", p: 0.4, mr: 0.4 }}
+                    >
+                      <Close sx={{ fontSize: 16 }} />
+                    </IconButton>
+                  )}
+                  <Button
+                    type="submit"
+                    size="small"
+                    variant="contained"
+                    sx={{
+                      bgcolor: "#DCE8FA",
+                      color: PRIMARY,
+                      fontWeight: 600,
+                      fontSize: "0.78rem",
+                      borderRadius: "999px",
+                      textTransform: "none",
+                      px: 1.75,
+                      py: 0.5,
+                      minWidth: "auto",
+                      boxShadow: "none",
+                      "&:hover": { bgcolor: "#CDE0F7", boxShadow: "none" },
+                    }}
+                  >
+                    Search
+                  </Button>
+                </Box>
                 <Tooltip title="Refresh">
-                  <IconButton onClick={() => fetchData(false)} sx={{ color: "#94a3b8", border: "1px solid #e2e8f0", borderRadius: "0.6rem", width: 38, height: 38 }}>
+                  <IconButton onClick={() => fetchData(false, true)} sx={{ color: PRIMARY, bgcolor: "#DCE8FA", borderRadius: "999px", width: 38, height: 38, "&:hover": { bgcolor: "#CDE0F7" } }}>
                     <Refresh sx={{
                       fontSize: 18,
                       animation: refreshing ? "spin 0.8s linear infinite" : "none",
@@ -638,13 +799,9 @@ try {
                     }} />
                   </IconButton>
                 </Tooltip>
-                <Button variant="outlined" startIcon={<FilterList sx={{ fontSize: 17 }} />}
-                  sx={{ borderColor: "#e2e8f0", bgcolor: "#fff", color: "#475569", fontWeight: 600, fontSize: "0.8rem", borderRadius: "0.6rem", textTransform: "none", px: 2, py: 1, "&:hover": { bgcolor: "#f8fafc" } }}>
-                  Filter
-                </Button>
                 <Button variant="contained" startIcon={<Add sx={{ fontSize: 18 }} />}
                   onClick={() => navigate("/add-visit")}
-                  sx={{ background: "#0f5fd4", color: "#fff", fontWeight: 700, fontSize: "0.8rem", borderRadius: "0.6rem", textTransform: "none", px: 2.5, py: 1, boxShadow: `0 2px 8px ${alpha(PRIMARY, 0.3)}` }}>
+                  sx={{ bgcolor: PRIMARY, color: "#fff", fontWeight: 600, fontSize: "0.82rem", borderRadius: "999px", textTransform: "none", px: 2.5, py: 0.9, boxShadow: "none", "&:hover": { bgcolor: "#3E68AD", boxShadow: `0 4px 12px ${alpha(PRIMARY, 0.25)}` } }}>
                   Add Visit
                 </Button>
               </Stack>
@@ -666,7 +823,7 @@ try {
                         {card.title}
                       </Typography>
                       {loading ? (
-                        <Skeleton variant="text" width={60} height={40} />
+                        <Skeleton variant="rectangular" width={54} height={26} sx={{ borderRadius: "7px", mt: 0.5, bgcolor: "#CED9E8" }} />
                       ) : (
                         <Typography fontWeight={800} sx={{ color: "#0f172a", fontSize: { xs: "1.6rem", sm: "1.9rem" }, lineHeight: 1, letterSpacing: "-0.5px" }}>
                           {card.value}
@@ -696,14 +853,66 @@ try {
 
           {/* ── Mobile Action Bar ────────────────────────────────────────── */}
           {isMobile && (
-            <Stack direction="row" spacing={1.5} sx={{ mb: 2.5 }}>
-              <Button fullWidth variant="outlined" startIcon={<FilterList sx={{ fontSize: 16 }} />}
-                sx={{ borderColor: "#e2e8f0", bgcolor: "#fff", color: "#475569", fontWeight: 600, fontSize: "0.78rem", borderRadius: "0.6rem", textTransform: "none", py: 1 }}>
-                Filter
-              </Button>
+            <Stack spacing={1.25} sx={{ mb: 2.5 }}>
+              <Box
+                component="form"
+                onSubmit={handleSearchSubmit}
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  bgcolor: "#fff",
+                  border: "1px solid #D5DFEB",
+                  borderRadius: "999px",
+                  pl: 1.75,
+                  pr: 0.5,
+                  py: 0.4,
+                }}
+              >
+                <Search sx={{ fontSize: 18, color: "#94A2B5", mr: 1 }} />
+                <InputBase
+                  placeholder="Search members..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  sx={{
+                    flex: 1,
+                    fontSize: "0.85rem",
+                    color: "#141C2B",
+                    "& input::placeholder": { color: "#94A2B5", opacity: 1 },
+                  }}
+                />
+                {searchQuery && (
+                  <IconButton
+                    size="small"
+                    onClick={() => setSearchQuery("")}
+                    sx={{ color: "#94A2B5", p: 0.4, mr: 0.4 }}
+                  >
+                    <Close sx={{ fontSize: 16 }} />
+                  </IconButton>
+                )}
+                <Button
+                  type="submit"
+                  size="small"
+                  variant="contained"
+                  sx={{
+                    bgcolor: "#DCE8FA",
+                    color: PRIMARY,
+                    fontWeight: 600,
+                    fontSize: "0.75rem",
+                    borderRadius: "999px",
+                    textTransform: "none",
+                    px: 1.75,
+                    py: 0.5,
+                    minWidth: "auto",
+                    boxShadow: "none",
+                    "&:hover": { bgcolor: "#CDE0F7", boxShadow: "none" },
+                  }}
+                >
+                  Search
+                </Button>
+              </Box>
               <Button fullWidth variant="contained" startIcon={<Add sx={{ fontSize: 16 }} />}
                 onClick={() => navigate("/add-visit")}
-                sx={{ bgcolor: PRIMARY, color: "#fff", fontWeight: 700, fontSize: "0.78rem", borderRadius: "0.6rem", textTransform: "none", py: 1, boxShadow: `0 2px 8px ${alpha(PRIMARY, 0.3)}` }}>
+                sx={{ bgcolor: PRIMARY, color: "#fff", fontWeight: 600, fontSize: "0.82rem", borderRadius: "999px", textTransform: "none", py: 1, boxShadow: "none", "&:hover": { bgcolor: "#3E68AD" } }}>
                 Add Visit
               </Button>
             </Stack>
@@ -715,24 +924,10 @@ try {
               Team Member Status
               {!loading && (
                 <Typography component="span" sx={{ ml: 1, fontSize: "0.72rem", color: "#94a3b8", fontWeight: 400 }}>
-                  ({teamMembers.length} members)
+                  ({filteredMembers.length}{searchQuery.trim() ? ` of ${teamMembers.length}` : ""} members)
                 </Typography>
               )}
             </Typography>
-            {!isMobile && (
-              <Stack direction="row" spacing={0.5}>
-                <Tooltip title="Download">
-                  <IconButton size="small" sx={{ color: "#94a3b8", borderRadius: "0.375rem", "&:hover": { bgcolor: "#f1f5f9" } }}>
-                    <FileDownload fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="More">
-                  <IconButton size="small" sx={{ color: "#94a3b8", borderRadius: "0.375rem", "&:hover": { bgcolor: "#f1f5f9" } }}>
-                    <MoreVert fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              </Stack>
-            )}
           </Box>
 
           {/* ── Mobile: Card List ────────────────────────────────────────── */}
@@ -741,12 +936,16 @@ try {
               {loading ? (
                 <Stack spacing={1.5}>
                   {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} variant="rectangular" height={160} sx={{ borderRadius: "1rem" }} />
+                    <MemberCardSkeleton key={i} />
                   ))}
                 </Stack>
+              ) : filteredMembers.length === 0 ? (
+                <Paper elevation={0} sx={{ p: 4, textAlign: "center", borderRadius: "1rem", border: "1px solid #e8edf5", bgcolor: "#fff", color: "#94a3b8" }}>
+                  No team members match "{searchQuery}"
+                </Paper>
               ) : (
                 <Stack spacing={1.5}>
-                  {teamMembers.map((member) => (
+                  {filteredMembers.map((member) => (
                     <MemberCard
                       key={member.id}
                       member={member}
@@ -767,7 +966,7 @@ try {
               )}
               <Box sx={{ pt: 2, pb: 3, textAlign: "center" }}>
                 <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.72rem", display: "block", mb: 1.5 }}>
-                  Showing {teamMembers.length} team members
+                  Showing {filteredMembers.length} team members
                 </Typography>
               </Box>
             </>
@@ -795,14 +994,16 @@ try {
                   <TableBody>
                     {loading ? (
                       [1, 2, 3, 4, 5].map((i) => <TableRowSkeleton key={i} />)
-                    ) : teamMembers.length === 0 ? (
+                    ) : filteredMembers.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={7} align="center" sx={{ py: 6, color: "#94a3b8" }}>
-                          No team members found
+                          {searchQuery.trim()
+                            ? `No team members match "${searchQuery}"`
+                            : "No team members found"}
                         </TableCell>
                       </TableRow>
                     ) : (
-                      teamMembers.map((member) => (
+                      filteredMembers.map((member) => (
                         <TableRow key={member.id}
                           onMouseEnter={() => setHoveredRow(member.id)}
                           onMouseLeave={() => setHoveredRow(null)}
@@ -923,7 +1124,7 @@ try {
                                 sx={{
                                   color: PRIMARY, borderColor: alpha(PRIMARY, 0.2), bgcolor: alpha(PRIMARY, 0.04),
                                   fontWeight: 700, fontSize: "0.72rem", borderRadius: "0.5rem",
-                                  textTransform: "none", px: 1.75, py: 0.6, transition: "all 0.15s",
+                                  textTransform: "none", px: 1.75, py: 0.6, whiteSpace: "nowrap", transition: "all 0.15s",
                                   "&:hover": { bgcolor: PRIMARY, color: "#fff", borderColor: PRIMARY, boxShadow: `0 2px 8px ${alpha(PRIMARY, 0.3)}` },
                                 }}>
                                 View Details
@@ -939,9 +1140,13 @@ try {
 
               {/* Pagination */}
               <Box sx={{ px: 3, py: 2, borderTop: "1px solid #f1f5f9", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.72rem" }}>
-                  Showing {teamMembers.length} team members
-                </Typography>
+                {loading ? (
+                  <Skeleton variant="rectangular" width={140} height={13} sx={{ borderRadius: "6px" }} />
+                ) : (
+                  <Typography variant="caption" sx={{ color: "#94a3b8", fontSize: "0.72rem" }}>
+                    Showing {filteredMembers.length} team members
+                  </Typography>
+                )}
                 <Stack direction="row" spacing={0.5}>
                   {paginationLabels.map((label, i) => {
                     const isActive = label === String(page);

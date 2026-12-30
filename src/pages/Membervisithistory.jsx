@@ -29,7 +29,7 @@ const KNOWN_BACKEND_HOSTS = new Set([
   "solar-backend-2-r6k9.onrender.com",
 ]);
 
-const PRIMARY = "#4569ea";
+const PRIMARY = "#4F7CC3";
 const SUCCESS = "#22c55e";
 const WARNING = "#f59e0b";
 const ERROR = "#ef4444";
@@ -45,10 +45,10 @@ const TRACKING_STATUS_CONFIG = {
   },
   completed: {
     label: "Completed",
-    bg: alpha("#3b82f6", 0.1),
-    color: "#2563eb",
-    border: alpha("#3b82f6", 0.25),
-    dotColor: "#3b82f6",
+    bg: alpha("#4E86C6", 0.1),
+    color: "#4F7CC3",
+    border: alpha("#4E86C6", 0.25),
+    dotColor: "#4E86C6",
     tooltip: "Duty completed for the selected day",
   },
   offline: {
@@ -73,7 +73,15 @@ const TRACKING_STATUS_CONFIG = {
     color: "#d97706",
     border: alpha("#f59e0b", 0.25),
     dotColor: "#f59e0b",
-    tooltip: "Punched in, but live location updates are not reaching the server",
+    tooltip: "Phone switched off, no internet, or app closed — no tracking signal received",
+  },
+  logged_out: {
+    label: "Logged Out",
+    bg: alpha("#ef4444", 0.1),
+    color: "#dc2626",
+    border: alpha("#ef4444", 0.25),
+    dotColor: "#dc2626",
+    tooltip: "User logged out while on duty — live tracking stopped",
   },
 };
 
@@ -1387,6 +1395,14 @@ export default function MemberVisitHistory({ userId: propUserId }) {
       const endpoint = hasPunchedOut ? "/location/mapbox-distance" : "/location/travel-distance";
       const res = await apiFetch(endpoint, { date: selectedDate, salesmanId: targetUserId });
       const data = res?.data || res?.result || res;
+      if (
+        hasPunchedOut &&
+        (data?.status === "mapbox_not_configured" ||
+          data?.mapboxConfigured === false ||
+          data?.fallback)
+      ) {
+        throw new Error("Mapbox not configured; falling back to Google road distance");
+      }
       setRoadDistance({
         totalKm: data?.totalKm ?? 0,
         segmentCount: data?.segmentCount ?? 0,
@@ -1742,19 +1758,19 @@ export default function MemberVisitHistory({ userId: propUserId }) {
     : null;
   const isLatestLocationFresh = latestLocationAgeMinutes !== null && latestLocationAgeMinutes <= 10;
   const trackingState = trackingStatus?.derivedState;
-  const isHeartbeatAlive = trackingStatus?.heartbeatAgeMs != null && trackingStatus.heartbeatAgeMs < 10 * 60000;
+  const isHeartbeatAlive = trackingStatus?.heartbeatAgeMs != null && trackingStatus.heartbeatAgeMs < 6 * 60000;
   const isServerActive = trackingState === "ok" || trackingState === "active" || isHeartbeatAlive;
   const dutyStatusKey = !isPunchedIn
     ? "offline"
     : hasPunchedOut
       ? "completed"
-      : trackingState === "location_off"
-        ? "location_off"
-        : isServerActive
-          ? "active"
-          : trackingState === "no_signal"
-            ? "no_signal"
-            : (isPunchedIn && !hasPunchedOut && latestLocationAgeMinutes !== null && latestLocationAgeMinutes > 10)
+      : trackingState === "logged_out"
+        ? "logged_out"
+        : trackingState === "location_off"
+          ? "location_off"
+          : isServerActive
+            ? "active"
+            : trackingState === "no_signal"
               ? "no_signal"
               : "active";
   const dutyStatus = TRACKING_STATUS_CONFIG[dutyStatusKey] || TRACKING_STATUS_CONFIG.offline;
@@ -1778,8 +1794,8 @@ export default function MemberVisitHistory({ userId: propUserId }) {
   const batteryInfo = currentBatteryInfo;
   const dutyWindowStartMs = new Date(punchInLocation?.time || 0).getTime();
   const rawTrackingIssueSince =
-    dutyStatusKey === "no_signal" || dutyStatusKey === "location_off"
-      ? (dutyStatusKey === "location_off" ? trackingStatus?.locationOffAt : null) ||
+    dutyStatusKey === "no_signal" || dutyStatusKey === "location_off" || dutyStatusKey === "logged_out"
+      ? (dutyStatusKey === "location_off" || dutyStatusKey === "logged_out" ? trackingStatus?.locationOffAt : null) ||
       trackingStatus?.lastHeartbeatAt ||
       trackingStatus?.lastLocationAt ||
       latestLocationPoint?.recordedAt ||
@@ -1793,12 +1809,20 @@ export default function MemberVisitHistory({ userId: propUserId }) {
       dutyWindowStartMs > 0
       ? new Date(Math.max(rawTrackingIssueMs, dutyWindowStartMs)).toISOString()
       : rawTrackingIssueSince;
-  const trackingIssueLabel = dutyStatusKey === "location_off" ? "Location Off" : "No Signal";
-  const trackingIssueColor = dutyStatusKey === "location_off" ? ERROR : "#f59e0b";
+  const trackingIssueLabel =
+    dutyStatusKey === "logged_out"
+      ? "Logged Out"
+      : dutyStatusKey === "location_off"
+        ? "Location Off"
+        : "No Signal";
+  const trackingIssueColor =
+    dutyStatusKey === "location_off" || dutyStatusKey === "logged_out" ? ERROR : "#f59e0b";
   const trackingIssueDescription =
-    dutyStatusKey === "location_off"
-      ? "Phone location/GPS is off or permission is blocked."
-      : "Live location updates are not reaching the server.";
+    dutyStatusKey === "logged_out"
+      ? "User logged out while on duty — live tracking stopped."
+      : dutyStatusKey === "location_off"
+        ? "Phone location/GPS is off or permission is blocked."
+        : "Phone switched off, no internet, or app closed — updates stopped reaching the server.";
   const signalTimelineNotice = trackingIssueSince ? (
     <Box sx={{ display: "flex", gap: 2, mt: 2 }}>
       <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", flexShrink: 0 }}>
@@ -1847,11 +1871,14 @@ export default function MemberVisitHistory({ userId: propUserId }) {
     ),
   )
     .map((event) => {
+      const isLoggedOut = event.type === "logged_out";
       const isLocationOff = event.type === "location_off";
-      const label = isLocationOff ? "Location Off" : "No Signal";
-      const description = isLocationOff
-        ? "Phone location/GPS was off or permission was blocked."
-        : "Live location updates were not reaching the server.";
+      const label = isLoggedOut ? "Logged Out" : isLocationOff ? "Location Off" : "No Signal";
+      const description = isLoggedOut
+        ? "User logged out while on duty — live tracking stopped."
+        : isLocationOff
+          ? "Phone location/GPS was off or permission was blocked."
+          : "Phone was switched off, offline, or the app was closed — updates stopped reaching the server.";
 
       return {
         type: event.type,
@@ -2095,7 +2122,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                           : "cellular";
                       const networkChip =
                         netType === "wifi"
-                          ? { label: "Wi-Fi", icon: <Wifi sx={{ fontSize: 15 }} />, bg: "#eff6ff", color: "#2563eb", border: "#bfdbfe" }
+                          ? { label: "Wi-Fi", icon: <Wifi sx={{ fontSize: 15 }} />, bg: "#eff6ff", color: "#4F7CC3", border: "#bfdbfe" }
                           : netType === "cellular"
                             ? { label: "Mobile Data", icon: <SwapVert sx={{ fontSize: 15 }} />, bg: "#f0fdf4", color: "#16a34a", border: "#bbf7d0" }
                             : { label: "Offline", icon: <SwapVert sx={{ fontSize: 15 }} />, bg: "#fef2f2", color: "#ef4444", border: "#fecaca" };
@@ -2215,7 +2242,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
 
               {/* Stats row */}
               <Box sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 2 }}>
-                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(79,124,195,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                     <Route sx={{ fontSize: 20, color: PRIMARY }} />
                     <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Distance</Typography>
@@ -2271,7 +2298,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                   )}
                 </Box>
 
-                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(79,124,195,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                     <LocationOn sx={{ fontSize: 20, color: PRIMARY }} />
                     <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Visits</Typography>
@@ -2284,7 +2311,7 @@ export default function MemberVisitHistory({ userId: propUserId }) {
                   )}
                 </Box>
 
-                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(69,105,234,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
+                <Box sx={{ bgcolor: "#fff", borderRadius: "14px", p: 2.5, border: "1px solid #e8edf2", boxShadow: "0 1px 6px rgba(0,0,0,0.04)", "&:hover": { boxShadow: "0 4px 16px rgba(79,124,195,0.1)", borderColor: alpha(PRIMARY, 0.3) }, transition: "all 0.2s" }}>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                     <Timer sx={{ fontSize: 20, color: PRIMARY }} />
                     <Typography sx={{ color: "#64748b", fontWeight: 500, fontSize: "0.78rem" }}>Avg. Time</Typography>

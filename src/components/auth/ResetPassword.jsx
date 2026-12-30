@@ -260,8 +260,8 @@ const ResetPassword = () => {
         sx={{
           minHeight: '100vh',
           background: isMobile 
-            ? 'linear-gradient(135deg, #ff8c00 0%, #ff6b00 100%)'
-            : 'linear-gradient(135deg, #ff8c00 0%, #ff6b00 50%, #ff5500 100%)',
+            ? 'linear-gradient(135deg, #4F7CC3 0%, #3E68AD 100%)'
+            : 'linear-gradient(135deg, #4F7CC3 0%, #3E68AD 50%, #335894 100%)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -281,7 +281,7 @@ const ResetPassword = () => {
             >
               <ErrorIcon sx={{ 
                 fontSize: isMobile ? 50 : 60, 
-                color: '#f44336', 
+                color: '#C9686D', 
                 mb: 2 
               }} />
               <Typography 
@@ -302,8 +302,8 @@ const ResetPassword = () => {
                 variant="contained"
                 onClick={handleRequestNewToken}
                 sx={{
-                  backgroundColor: '#ff8c00',
-                  '&:hover': { backgroundColor: '#ff6b00' },
+                  backgroundColor: '#4F7CC3',
+                  '&:hover': { backgroundColor: '#3E68AD' },
                   fontSize: isMobile ? '0.9rem' : 'inherit',
                   py: 1.5,
                   px: 3,
@@ -325,8 +325,8 @@ const ResetPassword = () => {
         sx={{
           minHeight: '100vh',
           background: isMobile 
-            ? 'linear-gradient(135deg, #ff8c00 0%, #ff6b00 100%)'
-            : 'linear-gradient(135deg, #ff8c00 0%, #ff6b00 50%, #ff5500 100%)',
+            ? 'linear-gradient(135deg, #4F7CC3 0%, #3E68AD 100%)'
+            : 'linear-gradient(135deg, #4F7CC3 0%, #3E68AD 50%, #335894 100%)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -346,7 +346,7 @@ const ResetPassword = () => {
             >
               <CheckCircle sx={{ 
                 fontSize: isMobile ? 60 : 80, 
-                color: '#4caf50', 
+                color: '#43976B', 
                 mb: 2 
               }} />
               <Typography 
@@ -370,8 +370,8 @@ const ResetPassword = () => {
                 variant="contained"
                 onClick={handleRedirectNow}
                 sx={{
-                  backgroundColor: '#ff8c00',
-                  '&:hover': { backgroundColor: '#ff6b00' },
+                  backgroundColor: '#4F7CC3',
+                  '&:hover': { backgroundColor: '#3E68AD' },
                   fontSize: isMobile ? '0.9rem' : 'inherit',
                   py: 1.5,
                   px: 3,
@@ -392,8 +392,8 @@ const ResetPassword = () => {
       sx={{
         minHeight: '100vh',
         background: isMobile 
-          ? 'linear-gradient(135deg, #ff8c00 0%, #ff6b00 100%)'
-          : 'linear-gradient(135deg, #ff8c00 0%, #ff6b00 50%, #ff5500 100%)',
+          ? 'linear-gradient(135deg, #4F7CC3 0%, #3E68AD 100%)'
+          : 'linear-gradient(135deg, #4F7CC3 0%, #3E68AD 50%, #335894 100%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -434,7 +434,7 @@ const ResetPassword = () => {
                 left: 0,
                 right: 0,
                 height: 4,
-                background: 'linear-gradient(90deg, #ff8c00, #ff6b00)',
+                background: 'linear-gradient(90deg, #4F7CC3, #3E68AD)',
               }
             }}
           >
@@ -451,12 +451,12 @@ const ResetPassword = () => {
                     width: isMobile ? 60 : 70,
                     height: isMobile ? 60 : 70,
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #ff8c00, #ff6b00)',
+                    background: 'linear-gradient(135deg, #4F7CC3, #3E68AD)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     marginBottom: 2,
-                    boxShadow: '0 8px 24px rgba(255, 140, 0, 0.3)',
+                    boxShadow: '0 8px 24px rgba(79, 124, 195, 0.3)',
                   }}
                 >
                   <Security sx={{ fontSize: isMobile ? 30 : 35, color: '#fff' }} />
@@ -466,10 +466,10 @@ const ResetPassword = () => {
                   component="h1" 
                   variant={isMobile ? "h5" : "h4"}
                   sx={{ 
-                    color: '#ff8c00', 
+                    color: '#4F7CC3', 
                     fontWeight: 'bold', 
                     mb: 0.5,
-                    background: 'linear-gradient(45deg, #ff8c00 30%, #ff6b00 90%)',
+                    background: 'linear-gradient(45deg, #4F7CC3 30%, #3E68AD 90%)',
                     backgroundClip: 'text',
                     textFillColor: 'transparent',
                     WebkitBackgroundClip: 'text',
@@ -589,7 +589,7 @@ const ResetPassword = () => {
                       height: isMobile ? '48px' : '56px',
                       fontSize: isMobile ? '0.9rem' : 'inherit',
                       '&.Mui-focused fieldset': {
-                        borderColor: '#ff8c00',
+                        borderColor: '#4F7CC3',
                         borderWidth: 2
                       }
                     }
@@ -664,7 +664,7 @@ const ResetPassword = () => {
                       height: isMobile ? '48px' : '56px',
                       fontSize: isMobile ? '0.9rem' : 'inherit',
                       '&.Mui-focused fieldset': {
-                        borderColor: '#ff8c00',
+                        borderColor: '#4F7CC3',
                         borderWidth: 2
                       }
                     }
@@ -690,8 +690,8 @@ const ResetPassword = () => {
                 sx={{
                   mb: 2,
                   py: isMobile ? 1.25 : 1.5,
-                  backgroundColor: '#ff8c00',
-                  background: 'linear-gradient(45deg, #ff8c00 30%, #ff6b00 90%)',
+                  backgroundColor: '#4F7CC3',
+                  background: 'linear-gradient(45deg, #4F7CC3 30%, #3E68AD 90%)',
                   color: '#fff',
                   fontWeight: 700,
                   fontSize: isMobile ? '0.9rem' : '1rem',
@@ -700,9 +700,9 @@ const ResetPassword = () => {
                   letterSpacing: '0.5px',
                   minHeight: isMobile ? '44px' : '48px',
                   '&:hover': { 
-                    background: 'linear-gradient(45deg, #ff6b00 30%, #ff5500 90%)',
+                    background: 'linear-gradient(45deg, #3E68AD 30%, #335894 90%)',
                     transform: 'translateY(-2px)',
-                    boxShadow: '0 8px 24px rgba(255, 140, 0, 0.3)'
+                    boxShadow: '0 8px 24px rgba(79, 124, 195, 0.3)'
                   },
                   '&:disabled': {
                     background: '#ffb357',
@@ -727,15 +727,15 @@ const ResetPassword = () => {
                 startIcon={<ArrowBack sx={{ fontSize: isMobile ? '1rem' : '1.25rem' }} />}
                 sx={{
                   py: isMobile ? 1 : 1.25,
-                  borderColor: '#ff8c00',
-                  color: '#ff8c00',
+                  borderColor: '#4F7CC3',
+                  color: '#4F7CC3',
                   fontWeight: 600,
                   fontSize: isMobile ? '0.9rem' : 'inherit',
                   borderRadius: 2,
                   minHeight: isMobile ? '40px' : '48px',
                   '&:hover': {
-                    borderColor: '#ff6b00',
-                    backgroundColor: 'rgba(255, 140, 0, 0.05)',
+                    borderColor: '#3E68AD',
+                    backgroundColor: 'rgba(79, 124, 195, 0.05)',
                   },
                   transition: 'all 0.3s ease'
                 }}

@@ -93,8 +93,8 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { toast } from "../components/useToast.jsx";
 
-const PRIMARY_COLOR = "#4569ea";
-const SECONDARY_COLOR = "#1a237e";
+const PRIMARY_COLOR = "#4F7CC3";
+const SECONDARY_COLOR = "#3E68AD";
 
 const PERIOD_OPTIONS = [
   { value: "Today", label: "Today", icon: <CalendarToday /> },
@@ -136,14 +136,14 @@ const ROLE_CONFIG = {
 
 const STATUS_CONFIG = {
   active: {
-    color: "#4caf50",
-    bg: alpha("#4caf50", 0.08),
+    color: "#43976B",
+    bg: alpha("#43976B", 0.08),
     icon: <CheckCircle fontSize="small" />,
     label: "Active",
   },
   inactive: {
-    color: "#f44336",
-    bg: alpha("#f44336", 0.08),
+    color: "#C9686D",
+    bg: alpha("#C9686D", 0.08),
     icon: <Block fontSize="small" />,
     label: "Inactive",
   },
@@ -538,13 +538,13 @@ const MobileFilterDrawer = ({
                       <MenuItem value="all">All Status</MenuItem>
                       <MenuItem value="active">
                         <Stack direction="row" alignItems="center" spacing={1}>
-                          <CheckCircle sx={{ color: "#4caf50" }} />
+                          <CheckCircle sx={{ color: "#43976B" }} />
                           <span>Active</span>
                         </Stack>
                       </MenuItem>
                       <MenuItem value="inactive">
                         <Stack direction="row" alignItems="center" spacing={1}>
-                          <Block sx={{ color: "#f44336" }} />
+                          <Block sx={{ color: "#C9686D" }} />
                           <span>Inactive</span>
                         </Stack>
                       </MenuItem>
@@ -1027,8 +1027,8 @@ const MobileUserCard = ({
                   disabled={statusLoading[user._id]}
                   sx={{
                     flex: 1,
-                    borderColor: user.status === "active" ? "#f44336" : "#4caf50",
-                    color: user.status === "active" ? "#f44336" : "#4caf50",
+                    borderColor: user.status === "active" ? "#C9686D" : "#43976B",
+                    color: user.status === "active" ? "#C9686D" : "#43976B",
                     fontSize: "0.7rem",
                   }}
                 />
@@ -1055,8 +1055,8 @@ const MobileUserCard = ({
                   onClick={() => onViewPassword(user)}
                   sx={{
                     flex: 1,
-                    borderColor: "#ff9800",
-                    color: "#ff9800",
+                    borderColor: "#C98A45",
+                    color: "#C98A45",
                     fontSize: "0.7rem",
                   }}
                 />
@@ -1072,8 +1072,8 @@ const MobileUserCard = ({
                 onClick={() => onDelete(user)}
                 sx={{
                   flex: 1,
-                  borderColor: "#f44336",
-                  color: "#f44336",
+                  borderColor: "#C9686D",
+                  color: "#C9686D",
                   fontSize: "0.7rem",
                   mt: 1,
                 }}
@@ -1327,7 +1327,7 @@ const EditUserModal = ({ open, onClose, user, onSave, currentUserRole, currentUs
           borderRadius: isMobile ? 0 : 3,
           margin: isMobile ? 0 : 3,
           overflow: "hidden",
-          boxShadow: "0 24px 64px rgba(69,105,234,0.18)",
+          boxShadow: "0 24px 64px rgba(79,124,195,0.18)",
         },
       }}
       TransitionComponent={isMobile ? Slide : Fade}
@@ -1359,7 +1359,7 @@ const EditUserModal = ({ open, onClose, user, onSave, currentUserRole, currentUs
             sx={{
               mb: 2.5,
               borderRadius: 2,
-              border: `1px solid ${alpha("#f44336", 0.2)}`,
+              border: `1px solid ${alpha("#C9686D", 0.2)}`,
             }}
             icon={<ErrorOutline />}
           >
@@ -1671,8 +1671,8 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
               gap: 1.5,
               p: 2,
               borderRadius: 2,
-              bgcolor: alpha("#ff9800", 0.08),
-              border: `1px solid ${alpha("#ff9800", 0.2)}`,
+              bgcolor: alpha("#C98A45", 0.08),
+              border: `1px solid ${alpha("#C98A45", 0.2)}`,
             }}
           >
             <Shield sx={{ color: "#e65100", fontSize: 20, flexShrink: 0, mt: 0.1 }} />
@@ -1706,8 +1706,8 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
             <Box
               sx={{
                 borderRadius: 2.5,
-                border: `1.5px solid ${isError ? alpha("#f44336", 0.3) : alpha("#ff9800", 0.25)}`,
-                bgcolor: isError ? alpha("#f44336", 0.04) : "#fff",
+                border: `1.5px solid ${isError ? alpha("#C9686D", 0.3) : alpha("#C98A45", 0.25)}`,
+                bgcolor: isError ? alpha("#C9686D", 0.04) : "#fff",
                 overflow: "hidden",
               }}
             >
@@ -1715,9 +1715,9 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
                 sx={{
                   px: 2,
                   py: 1,
-                  bgcolor: isError ? alpha("#f44336", 0.07) : alpha("#ff9800", 0.07),
+                  bgcolor: isError ? alpha("#C9686D", 0.07) : alpha("#C98A45", 0.07),
                   borderBottom: `1px solid ${
-                    isError ? alpha("#f44336", 0.15) : alpha("#ff9800", 0.15)
+                    isError ? alpha("#C9686D", 0.15) : alpha("#C98A45", 0.15)
                   }`,
                   display: "flex",
                   alignItems: "center",
@@ -1727,7 +1727,7 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
                 <Typography
                   variant="caption"
                   fontWeight={700}
-                  color={isError ? "#f44336" : "#e65100"}
+                  color={isError ? "#C9686D" : "#e65100"}
                   letterSpacing={0.5}
                 >
                   {isError ? "ERROR" : "PASSWORD"}
@@ -1761,7 +1761,7 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
                     fontSize: { xs: "1rem", sm: "1.15rem" },
                     fontWeight: 600,
                     letterSpacing: revealed ? "0.05em" : "0.2em",
-                    color: isError ? "#f44336" : "text.primary",
+                    color: isError ? "#C9686D" : "text.primary",
                     filter: revealed || isError ? "none" : "blur(5px)",
                     userSelect: revealed ? "auto" : "none",
                     transition: "filter 0.3s",
@@ -1777,8 +1777,8 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
                       size="small"
                       onClick={handleCopyPassword}
                       sx={{
-                        color: copied ? "#4caf50" : "#e65100",
-                        bgcolor: copied ? alpha("#4caf50", 0.1) : alpha("#ff9800", 0.1),
+                        color: copied ? "#43976B" : "#e65100",
+                        bgcolor: copied ? alpha("#43976B", 0.1) : alpha("#C98A45", 0.1),
                         transition: "all 0.2s",
                         flexShrink: 0,
                       }}
@@ -1845,7 +1845,7 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
         sx={{
           px: { xs: 2.5, sm: 3 },
           py: 2.5,
-          borderTop: `1px solid ${alpha("#ff9800", 0.12)}`,
+          borderTop: `1px solid ${alpha("#C98A45", 0.12)}`,
           bgcolor: "#fff",
         }}
       >
@@ -1857,7 +1857,7 @@ const PasswordViewDialog = ({ open, onClose, user, fetchAPI }) => {
             bgcolor: "#e65100",
             borderRadius: 2,
             fontWeight: 700,
-            boxShadow: `0 4px 14px ${alpha("#ff9800", 0.35)}`,
+            boxShadow: `0 4px 14px ${alpha("#C98A45", 0.35)}`,
             "&:hover": { bgcolor: "#bf360c" },
           }}
         >
@@ -1926,8 +1926,8 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
                 gap: 1.5,
                 p: 2,
                 borderRadius: 2,
-                bgcolor: alpha("#f44336", 0.06),
-                border: `1px solid ${alpha("#f44336", 0.2)}`,
+                bgcolor: alpha("#C9686D", 0.06),
+                border: `1px solid ${alpha("#C9686D", 0.2)}`,
               }}
             >
               <ErrorOutline
@@ -1942,7 +1942,7 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
               sx={{
                 p: 2,
                 borderRadius: 2.5,
-                border: `1.5px solid ${alpha("#f44336", 0.2)}`,
+                border: `1.5px solid ${alpha("#C9686D", 0.2)}`,
                 bgcolor: "#fff",
                 display: "flex",
                 alignItems: "center",
@@ -1951,7 +1951,7 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
             >
               <Avatar
                 sx={{
-                  bgcolor: alpha("#f44336", 0.12),
+                  bgcolor: alpha("#C9686D", 0.12),
                   color: "#c62828",
                   width: 52,
                   height: 52,
@@ -2006,14 +2006,14 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
                   "& .MuiOutlinedInput-root": {
                     borderRadius: 2,
                     "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-                      borderColor: isConfirmed ? "#4caf50" : "#f44336",
+                      borderColor: isConfirmed ? "#43976B" : "#C9686D",
                     },
                   },
                 }}
                 InputProps={{
                   endAdornment: isConfirmed ? (
                     <InputAdornment position="end">
-                      <Check sx={{ color: "#4caf50" }} />
+                      <Check sx={{ color: "#43976B" }} />
                     </InputAdornment>
                   ) : null,
                 }}
@@ -2027,7 +2027,7 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
         sx={{
           px: { xs: 2.5, sm: 3 },
           py: 2.5,
-          borderTop: `1px solid ${alpha("#f44336", 0.1)}`,
+          borderTop: `1px solid ${alpha("#C9686D", 0.1)}`,
           bgcolor: "#fff",
           gap: 1.5,
           flexDirection: { xs: "column-reverse", sm: "row" },
@@ -2040,11 +2040,11 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
           disabled={confirming}
           sx={{
             borderRadius: 2,
-            borderColor: alpha("#f44336", 0.35),
+            borderColor: alpha("#C9686D", 0.35),
             color: "#c62828",
             fontWeight: 600,
             px: 3,
-            "&:hover": { borderColor: "#f44336", bgcolor: alpha("#f44336", 0.04) },
+            "&:hover": { borderColor: "#C9686D", bgcolor: alpha("#C9686D", 0.04) },
           }}
         >
           Cancel
@@ -2066,9 +2066,9 @@ const DeleteUserDialog = ({ open, onClose, user, onConfirm }) => {
             borderRadius: 2,
             fontWeight: 700,
             px: 3,
-            boxShadow: isConfirmed ? `0 4px 14px ${alpha("#f44336", 0.4)}` : "none",
+            boxShadow: isConfirmed ? `0 4px 14px ${alpha("#C9686D", 0.4)}` : "none",
             "&:hover": { bgcolor: "#b71c1c" },
-            "&.Mui-disabled": { bgcolor: alpha("#f44336", 0.3), color: "#fff" },
+            "&.Mui-disabled": { bgcolor: alpha("#C9686D", 0.3), color: "#fff" },
           }}
         >
           {confirming ? "Deleting..." : "Delete User"}
@@ -2163,7 +2163,7 @@ const AssignManagerDialog = ({
                 label="Unassigned"
                 size="small"
                 sx={{
-                  bgcolor: alpha("#ff9800", 0.1),
+                  bgcolor: alpha("#C98A45", 0.1),
                   color: "#e65100",
                   fontWeight: 600,
                   fontSize: "0.65rem",
@@ -2821,7 +2821,7 @@ const UserManagement = () => {
         p: { xs: 1.5, sm: 2, md: 3 },
         minHeight: "100vh",
         pb: { xs: 8, sm: 3 },
-        bgcolor: "#f8fafc",
+        bgcolor: "transparent",
       }}
     >
       {/* Mobile Filter Drawer */}
@@ -2845,15 +2845,12 @@ const UserManagement = () => {
         roleOptions={roleOptions}
       />
 
-      {/* Header */}
+      {/* Clean Light Page Header */}
       <Paper
         elevation={0}
         sx={{
-          p: { xs: 2, sm: 3 },
           mb: 3,
-          borderRadius: 3,
-          background: `linear-gradient(135deg, ${PRIMARY_COLOR} 0%, ${SECONDARY_COLOR} 100%)`,
-          color: "#fff",
+          bgcolor: "transparent",
         }}
       >
         <Stack
@@ -2863,12 +2860,12 @@ const UserManagement = () => {
           alignItems={{ xs: "flex-start", sm: "center" }}
         >
           <Box>
-            <Typography variant={isMobile ? "h6" : "h5"} fontWeight={700} gutterBottom>
+            <Typography variant={isMobile ? "h5" : "h4"} sx={{ fontWeight: 700, color: "#141C2B", letterSpacing: "-0.025em", mb: 0.25 }}>
               User Management
             </Typography>
             <Typography
               variant="body2"
-              sx={{ opacity: 0.9, fontSize: { xs: "0.75rem", sm: "0.875rem" } }}
+              sx={{ color: "#6C7A8E", fontSize: { xs: "0.8rem", sm: "0.9rem" } }}
             >
               {userRole === "ASM"
                 ? "Manage your team members"
@@ -2881,14 +2878,17 @@ const UserManagement = () => {
           <Box sx={{ display: "flex", gap: 1 }}>
             {isMobile && (
               <Button
-                variant="contained"
+                variant="outlined"
                 startIcon={<FilterAlt />}
                 onClick={() => setMobileFilterOpen(true)}
                 size="small"
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
-                  color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  bgcolor: "#FFFFFF",
+                  borderColor: "#E6ECF4",
+                  color: "#4A596D",
+                  borderRadius: "999px",
+                  px: 2,
+                  "&:hover": { bgcolor: "#EDF3FA" },
                   position: "relative",
                 }}
               >
@@ -2899,8 +2899,8 @@ const UserManagement = () => {
                     color="error"
                     sx={{
                       position: "absolute",
-                      top: -8,
-                      right: -8,
+                      top: -6,
+                      right: -6,
                       "& .MuiBadge-badge": { fontSize: "0.6rem", minWidth: 16, height: 16 },
                     }}
                   />
@@ -2914,9 +2914,12 @@ const UserManagement = () => {
               disabled={loading}
               size={isMobile ? "small" : "medium"}
               sx={{
-                bgcolor: "rgba(255,255,255,0.2)",
-                color: "#fff",
-                "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                bgcolor: "#DCE8FA",
+                color: "#4F7CC3",
+                borderRadius: "999px",
+                px: 2.25,
+                boxShadow: "none",
+                "&:hover": { bgcolor: "#CDE0F7", boxShadow: "none" },
               }}
             >
               Refresh
@@ -2928,9 +2931,12 @@ const UserManagement = () => {
                 onClick={() => navigate("/add-user")}
                 size={isMobile ? "small" : "medium"}
                 sx={{
-                  bgcolor: "rgba(255,255,255,0.2)",
+                  bgcolor: PRIMARY_COLOR,
                   color: "#fff",
-                  "&:hover": { bgcolor: "rgba(255,255,255,0.3)" },
+                  borderRadius: "999px",
+                  px: 2.5,
+                  boxShadow: "none",
+                  "&:hover": { bgcolor: SECONDARY_COLOR, boxShadow: "0 4px 12px rgba(79,124,195,0.25)" },
                 }}
               >
                 Add User
@@ -2957,7 +2963,7 @@ const UserManagement = () => {
             title="Active Users"
             value={stats.active}
             icon={<CheckCircle />}
-            color="#4caf50"
+            color="#43976B"
             subtext={`${((stats.active / stats.total) * 100 || 0).toFixed(1)}% of total`}
             index={1}
           />
@@ -2967,7 +2973,7 @@ const UserManagement = () => {
             title="Inactive Users"
             value={stats.inactive}
             icon={<Block />}
-            color="#f44336"
+            color="#C9686D"
             subtext={`${((stats.inactive / stats.total) * 100 || 0).toFixed(1)}% of total`}
             index={2}
           />
@@ -3035,13 +3041,13 @@ const UserManagement = () => {
                     <MenuItem value="all">All Status</MenuItem>
                     <MenuItem value="active">
                       <Stack direction="row" alignItems="center" spacing={1}>
-                        <CheckCircle sx={{ color: "#4caf50" }} />
+                        <CheckCircle sx={{ color: "#43976B" }} />
                         <span>Active</span>
                       </Stack>
                     </MenuItem>
                     <MenuItem value="inactive">
                       <Stack direction="row" alignItems="center" spacing={1}>
-                        <Block sx={{ color: "#f44336" }} />
+                        <Block sx={{ color: "#C9686D" }} />
                         <span>Inactive</span>
                       </Stack>
                     </MenuItem>
@@ -3283,9 +3289,9 @@ const UserManagement = () => {
                                       {statusLoading[user._id] ? (
                                         <CircularProgress size={20} />
                                       ) : user.status === "active" ? (
-                                        <Lock fontSize="small" sx={{ color: "#f44336" }} />
+                                        <Lock fontSize="small" sx={{ color: "#C9686D" }} />
                                       ) : (
-                                        <LockOpen fontSize="small" sx={{ color: "#4caf50" }} />
+                                        <LockOpen fontSize="small" sx={{ color: "#43976B" }} />
                                       )}
                                     </IconButton>
                                   </Tooltip>
@@ -3326,7 +3332,7 @@ const UserManagement = () => {
                                     <IconButton
                                       size="small"
                                       onClick={() => handleViewPassword(user)}
-                                      sx={{ bgcolor: alpha("#ff9800", 0.1), color: "#ff9800" }}
+                                      sx={{ bgcolor: alpha("#C98A45", 0.1), color: "#C98A45" }}
                                     >
                                       <Visibility fontSize="small" />
                                     </IconButton>
@@ -3354,7 +3360,7 @@ const UserManagement = () => {
                                         setUserToDelete(user);
                                         setDeleteDialogOpen(true);
                                       }}
-                                      sx={{ bgcolor: alpha("#f44336", 0.1), color: "#f44336" }}
+                                      sx={{ bgcolor: alpha("#C9686D", 0.1), color: "#C9686D" }}
                                     >
                                       <Delete fontSize="small" />
                                     </IconButton>

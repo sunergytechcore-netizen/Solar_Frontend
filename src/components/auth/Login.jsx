@@ -32,13 +32,13 @@ import {
   CheckCircleOutline,
 } from "@mui/icons-material";
 import { useAuth } from "../../contexts/AuthContext";
-import logo from "../../assets/sunergy-tech-logo.svg";
+import logo from "../../assets/youme-solar-logo.png";
 
-const COLOR = "#4569ea";
-const COLOR_LIGHT = "#5c7cec";
-const COLOR_DARK = "#3a5ac8";
-const COLOR_VERY_LIGHT = "#e8edff";
-const COLOR_VERY_DARK = "#2d47a6";
+const COLOR = "#4F7CC3";
+const COLOR_LIGHT = "#7BA1DA";
+const COLOR_DARK = "#3E68AD";
+const COLOR_VERY_LIGHT = "#DCE8FA";
+const COLOR_VERY_DARK = "#335894";
 
 // Validation error types
 const ERROR_TYPES = {
@@ -519,28 +519,26 @@ const Login = () => {
     return (
       <Fade in={true}>
         <Alert
-          severity={
-            isRateLimit ? "warning" : isPermissionError ? "warning" : "error"
-          }
-          icon={
-            isRateLimit || isPermissionError ? (
-              <ErrorOutline />
-            ) : (
-              <ErrorOutline />
-            )
-          }
+          severity={isRateLimit || isPermissionError ? "warning" : "error"}
+          icon={<ErrorOutline fontSize="small" />}
           sx={{
             width: "100%",
-            mb: 2,
-            borderRadius: 2,
-            fontSize: { xs: "0.875rem", sm: "1rem" },
-            py: { xs: 0.5, sm: 1 },
-            backgroundColor: "rgba(69, 105, 234, 0.1)",
-            border: "1px solid",
-            borderColor: "rgba(69, 105, 234, 0.2)",
+            mb: 1.75,
+            borderRadius: "12px",
+            py: 0.35,
+            px: 1.5,
+            fontSize: "0.82rem",
+            backgroundColor: isRateLimit || isPermissionError ? "#FDEED9" : "#FADCDD",
+            color: isRateLimit || isPermissionError ? "#9E6424" : "#A84E53",
+            border: `1px solid ${isRateLimit || isPermissionError ? "#F5DCBC" : "#F2C4C6"}`,
+            alignItems: "center",
             "& .MuiAlert-icon": {
-              fontSize: { xs: "1.25rem", sm: "1.5rem" },
-              color: COLOR,
+              color: isRateLimit || isPermissionError ? "#C98A45" : "#C9686D",
+              fontSize: "1.1rem",
+              mr: 1,
+            },
+            "& .MuiAlert-action": {
+              pt: 0,
             },
           }}
           onClose={() => {
@@ -549,27 +547,17 @@ const Login = () => {
           }}
         >
           <Box>
-            <Typography
-              variant="body2"
-              fontWeight="medium"
-              sx={{ color: COLOR_DARK }}
-            >
+            <Typography variant="body2" fontWeight={600} sx={{ fontSize: "0.8rem", color: "inherit" }}>
               {error.message}
             </Typography>
             {isNetworkError && (
-              <Typography
-                variant="caption"
-                sx={{ mt: 0.5, display: "block", color: COLOR }}
-              >
+              <Typography variant="caption" sx={{ display: "block", fontSize: "0.72rem", opacity: 0.85 }}>
                 Please check your internet connection and try again.
               </Typography>
             )}
             {isPermissionError && (
-              <Typography
-                variant="caption"
-                sx={{ mt: 0.5, display: "block", color: COLOR }}
-              >
-                Contact your administrator for system access
+              <Typography variant="caption" sx={{ display: "block", fontSize: "0.72rem", opacity: 0.85 }}>
+                Contact your administrator for system access.
               </Typography>
             )}
           </Box>
@@ -586,19 +574,19 @@ const Login = () => {
       <Fade in={true}>
         <Alert
           severity="success"
-          icon={<CheckCircleOutline />}
+          icon={<CheckCircleOutline fontSize="small" />}
           sx={{
             width: "100%",
-            mb: 2,
-            borderRadius: 2,
-            fontSize: { xs: "0.875rem", sm: "1rem" },
-            py: { xs: 0.5, sm: 1 },
-            backgroundColor: "rgba(69, 105, 234, 0.1)",
-            border: "1px solid",
-            borderColor: "rgba(69, 105, 234, 0.3)",
-            "& .MuiAlert-icon": {
-              color: COLOR,
-            },
+            mb: 1.75,
+            borderRadius: "12px",
+            py: 0.35,
+            px: 1.5,
+            fontSize: "0.82rem",
+            backgroundColor: "#DDF3E6",
+            color: "#2E734E",
+            border: "1px solid #C3E8D3",
+            alignItems: "center",
+            "& .MuiAlert-icon": { color: "#43976B", fontSize: "1.1rem", mr: 1 },
           }}
           onClose={() => setSuccessMessage("")}
         >
@@ -608,74 +596,52 @@ const Login = () => {
     );
   };
 
-  // Display password strength indicator
-  const renderPasswordStrength = () => {
-    if (!formData.password || !touched.password || errors.password) return null;
-
-    return (
-      <Box sx={{ mt: 0.5, mb: 1 }}>
-        <Typography
-          variant="caption"
-          sx={{
-            color: COLOR,
-            fontWeight: 500,
-            fontSize: "0.75rem",
-          }}
-        >
-          {passwordStrength.message}
-        </Typography>
-        <Box
-          sx={{
-            display: "flex",
-            gap: 0.5,
-            mt: 0.25,
-          }}
-        >
-          {[1, 2, 3, 4, 5].map((index) => (
-            <Box
-              key={index}
-              sx={{
-                flex: 1,
-                height: 3,
-                borderRadius: 1,
-                backgroundColor:
-                  index <= passwordStrength.score ? COLOR : COLOR_VERY_LIGHT,
-              }}
-            />
-          ))}
-        </Box>
-      </Box>
-    );
-  };
-
-  // Calculate paper padding
-  const getPaperPadding = () => {
-    if (isMobile) return { xs: 2, sm: 3 };
-    if (isTablet) return { xs: 3, sm: 4 };
-    return { xs: 4, sm: 5 };
+  const inputSx = {
+    "& .MuiOutlinedInput-root": {
+      borderRadius: "12px",
+      fontSize: "0.88rem",
+      height: "44px",
+      backgroundColor: "#F8FAFD",
+      transition: "all 0.2s ease",
+      "& fieldset": {
+        borderColor: "#D5DFEB",
+      },
+      "&:hover fieldset": {
+        borderColor: COLOR_LIGHT,
+      },
+      "&.Mui-focused": {
+        backgroundColor: "#FFFFFF",
+        boxShadow: "0 0 0 3px rgba(79, 124, 195, 0.14)",
+      },
+      "&.Mui-focused fieldset": {
+        borderColor: COLOR,
+        borderWidth: "1.5px",
+      },
+    },
+    "& .MuiOutlinedInput-input": {
+      py: 0,
+      height: "44px",
+      boxSizing: "border-box",
+      "&:-webkit-autofill": {
+        WebkitBoxShadow: "0 0 0 100px #F8FAFD inset",
+        WebkitTextFillColor: "#141C2B",
+        borderRadius: 0,
+      },
+    },
   };
 
   return (
     <Box
       sx={{
         minHeight: "100vh",
-        background: `linear-gradient(135deg, ${COLOR} 0%, ${COLOR_DARK} 50%, ${COLOR_LIGHT} 100%)`,
+        width: "100%",
+        background: "radial-gradient(circle at 20% 20%, #E5EEFA 0%, #F1F5FA 52%, #E8EFF8 100%)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        padding: { xs: 2, sm: 3, md: 4 },
+        p: { xs: 2, sm: 3 },
         position: "relative",
-        overflow: "hidden",
-        width: "100%",
-        "&::before": {
-          content: '""',
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: `radial-gradient(circle at 50% 50%, rgba(255,255,255,0.1) 0%, transparent 50%)`,
-        },
+        overflow: "auto",
       }}
     >
       {/* Loading Backdrop */}
@@ -683,205 +649,142 @@ const Login = () => {
         sx={{
           color: "#fff",
           zIndex: theme.zIndex.drawer + 1,
-          backgroundColor: "rgba(0, 0, 0, 0.7)",
+          backgroundColor: "rgba(20, 28, 43, 0.45)",
+          backdropFilter: "blur(2px)",
         }}
         open={showBackdrop}
       >
-        <CircularProgress color="inherit" />
+        <CircularProgress size={36} color="inherit" />
       </Backdrop>
 
-      {/* Centered Container with responsive width */}
       <Box
         sx={{
           width: "100%",
-          maxWidth: {
-            xs: "100%",
-            sm: "500px",
-            md: "500px",
-            lg: "500px",
-          },
-          margin: "0 auto",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
+          maxWidth: 400,
+          mx: "auto",
         }}
       >
-        {/* Back Button for Mobile */}
         {isMobile && (
-          <Box
-            sx={{
-              mb: 2,
-              width: "100%",
-              maxWidth: "500px",
-              display: "flex",
-              alignItems: "center",
-              paddingLeft: 1,
-            }}
-          >
+          <Box sx={{ mb: 1.5, display: "flex", alignItems: "center" }}>
             <IconButton
               onClick={handleBack}
+              size="small"
               sx={{
-                color: "#fff",
-                backgroundColor: "rgba(255,255,255,0.2)",
-                "&:hover": { backgroundColor: "rgba(255,255,255,0.3)" },
+                color: COLOR,
+                bgcolor: "#DCE8FA",
+                "&:hover": { bgcolor: "#CDE0F7" },
                 mr: 1,
               }}
             >
-              <ArrowBack />
+              <ArrowBack fontSize="small" />
             </IconButton>
-            <Typography
-              variant="caption"
-              sx={{ color: "#fff", fontWeight: 500 }}
-            >
+            <Typography variant="caption" sx={{ color: "#4A596D", fontWeight: 600 }}>
               Back to Application
             </Typography>
           </Box>
         )}
 
-        <Zoom in={true} timeout={isMobile ? 500 : 800}>
+        <Zoom in={true} timeout={450}>
           <Paper
-            elevation={isMobile ? 6 : 24}
+            elevation={0}
             sx={{
               width: "100%",
-              maxWidth: "500px",
-              padding: getPaperPadding(),
+              p: { xs: 2.75, sm: 3.5 },
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              borderRadius: { xs: 2, sm: 3, md: 3 },
-              backgroundColor: "#ffffff",
-              boxShadow: `0 8px 32px rgba(69, 105, 234, 0.2)`,
-              position: "relative",
-              overflow: "hidden",
-              "&::before": {
-                content: '""',
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 4,
-                background: COLOR,
-              },
+              borderRadius: "20px",
+              bgcolor: "#FFFFFF",
+              border: "1px solid #E6ECF4",
+              boxShadow: "0 12px 36px rgba(30, 58, 95, 0.08)",
             }}
           >
-            {/* Mobile Header Bar */}
-            {isMobile && (
+            {/* Compact Brand Header */}
+            <Box
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                mb: 2.25,
+              }}
+            >
               <Box
                 sx={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  width: "100%",
-                  mb: 2,
-                  pb: 1,
-                  borderBottom: "1px solid",
-                  borderColor: COLOR_VERY_LIGHT,
+                  width: 72,
+                  height: 72,
+                  borderRadius: "50%",
+                  overflow: "hidden",
+                  mb: 1.25,
+                  boxShadow: "0 6px 18px rgba(30, 58, 95, 0.12)",
+                  border: "2px solid #E6ECF4",
+                  flexShrink: 0,
                 }}
               >
-                <Smartphone sx={{ fontSize: 20, color: COLOR }} />
-                <Typography
-                  variant="caption"
-                  sx={{ color: COLOR, fontWeight: 500 }}
-                >
-                   Sunergy Tech Mobile
-                </Typography>
+                <img
+                  src={logo}
+                  alt="You & Me Solar logo"
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "cover",
+                    display: "block",
+                  }}
+                />
               </Box>
-            )}
-
-            {/* Logo Section */}
-            <Fade in={true} timeout={1000}>
-              <Box
+              <Typography
+                variant="h5"
                 sx={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  marginBottom: { xs: 2, sm: 3, md: 3 },
+                  textAlign: "center",
+                  fontWeight: 700,
+                  fontSize: "1.25rem",
+                  color: "#141C2B",
+                  letterSpacing: "-0.02em",
+                  lineHeight: 1.25,
                 }}
               >
-                <Box
-                  sx={{
-                    width: { xs: 80, sm: 100, md: 120 },
-                    height: { xs: 80, sm: 100, md: 120 },
-                    borderRadius: "50%",
-                    background: COLOR_VERY_LIGHT,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginBottom: { xs: 1.5, sm: 2, md: 2 },
-                    boxShadow: `0 8px 24px rgba(69, 105, 234, 0.2)`,
-                    border: `3px solid ${COLOR}`,
-                    overflow: "hidden",
-                    animation: "pulse 2s infinite",
-                    "@keyframes pulse": {
-                      "0%": { boxShadow: `0 0 0 0 rgba(69, 105, 234, 0.4)` },
-                      "70%": { boxShadow: `0 0 0 10px rgba(69, 105, 234, 0)` },
-                      "100%": { boxShadow: `0 0 0 0 rgba(69, 105, 234, 0)` },
-                    },
-                  }}
-                >
-                  {/* Logo Image */}
-                  <img
-                    src={logo}
-                    alt="Sunergy Tech logo"
-                    style={{
-                      width: "120%",
-                      height: "120%",
-                      objectFit: "contain",
-                      padding: "12px",
-                    }}
-                  />
-                </Box>
-                <Typography
-                  variant="h5"
-                  sx={{
-                    textAlign: "center",
-                    fontWeight: 700,
-                    fontSize: { xs: "1.2rem", sm: "1.4rem", md: "1.5rem" },
-                    color: COLOR,
-                    letterSpacing: "0.5px",
-                  }}
-                >
-                  Welcome Back to Sunergy Tech
-                </Typography>
-              </Box>
-            </Fade>
+                Welcome back
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "#6C7A8E",
+                  fontSize: "0.82rem",
+                  mt: 0.35,
+                  textAlign: "center",
+                }}
+              >
+                Sign in to your Sunergy Tech account
+              </Typography>
+            </Box>
 
-            {/* Success Message */}
             {renderSuccessMessage()}
-
-            {/* Error Message */}
             {renderErrorMessage()}
 
             <Box
               component="form"
               id="login-form"
               onSubmit={handleSubmit}
-              sx={{
-                width: "100%",
-                "& input": {
-                  fontSize: { xs: "16px", sm: "inherit" },
-                },
-              }}
+              sx={{ width: "100%" }}
             >
               {/* Email Field */}
-              <Box sx={{ mb: { xs: 1.5, sm: 2, md: 2 } }}>
+              <Box sx={{ mb: 1.75 }}>
                 <InputLabel
                   htmlFor="email"
                   sx={{
                     mb: 0.5,
-                    color: COLOR_DARK,
-                    fontWeight: 500,
-                    fontSize: { xs: "0.875rem", sm: "0.9rem", md: "1rem" },
+                    color: "#3B4859",
+                    fontWeight: 600,
+                    fontSize: "0.8rem",
                   }}
                 >
-                  Email Address *
+                  Email Address
                 </InputLabel>
                 <TextField
                   fullWidth
                   id="email"
                   name="email"
                   autoComplete="email"
+                  size="small"
                   value={formData.email}
                   onChange={handleChange}
                   onBlur={handleBlur}
@@ -893,92 +796,54 @@ const Login = () => {
                       <InputAdornment position="start">
                         <Email
                           sx={{
-                            fontSize: { xs: "1rem", sm: "1.25rem" },
-                            color: errors.email
-                              ? "error.main"
-                              : validation.emailValid
-                                ? COLOR
-                                : COLOR,
+                            fontSize: "1.05rem",
+                            color: touched.email && errors.email ? "#C9686D" : "#94A2B5",
                           }}
                         />
                       </InputAdornment>
                     ),
                   }}
-                  sx={{
-                    "& .MuiOutlinedInput-root": {
-                      borderRadius: { xs: 1, sm: 2, md: 2 },
-                      fontSize: { xs: "0.9rem", sm: "1rem" },
-                      height: { xs: "48px", sm: "56px", md: "56px" },
-                      backgroundColor: COLOR_VERY_LIGHT,
-                      "&.Mui-focused fieldset": {
-                        borderColor: COLOR,
-                        borderWidth: 2,
-                      },
-                    },
-                  }}
+                  sx={inputSx}
                 />
                 {touched.email && errors.email && (
                   <FormHelperText
                     error
                     sx={{
-                      mt: 0.25,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                      mt: 0.4,
+                      mx: 0.25,
+                      fontSize: "0.74rem",
                       display: "flex",
                       alignItems: "center",
-                      gap: 0.5,
-                      color: COLOR,
+                      gap: 0.4,
+                      color: "#C9686D",
                     }}
                   >
-                    <ErrorOutline sx={{ fontSize: "0.875rem", color: COLOR }} />
+                    <ErrorOutline sx={{ fontSize: "0.85rem" }} />
                     {errors.email}
-                  </FormHelperText>
-                )}
-                {touched.email && !errors.email && formData.email && (
-                  <FormHelperText
-                    sx={{
-                      mt: 0.25,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      color: COLOR,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 0.5,
-                    }}
-                  >
-                    <CheckCircleOutline
-                      sx={{ fontSize: "0.875rem", color: COLOR }}
-                    />
-                    Valid email address
                   </FormHelperText>
                 )}
               </Box>
 
               {/* Password Field */}
-              <Box sx={{ mb: { xs: 1, sm: 1.5, md: 2 } }}>
-                <Box
+              <Box sx={{ mb: 1 }}>
+                <InputLabel
+                  htmlFor="password"
                   sx={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
                     mb: 0.5,
+                    color: "#3B4859",
+                    fontWeight: 600,
+                    fontSize: "0.8rem",
                   }}
                 >
-                  <InputLabel
-                    htmlFor="password"
-                    sx={{
-                      color: COLOR_DARK,
-                      fontWeight: 500,
-                      fontSize: { xs: "0.875rem", sm: "0.9rem", md: "1rem" },
-                    }}
-                  >
-                    Password *
-                  </InputLabel>
-                </Box>
+                  Password
+                </InputLabel>
                 <TextField
                   fullWidth
                   name="password"
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
+                  size="small"
                   value={formData.password}
                   onChange={handleChange}
                   onBlur={handleBlur}
@@ -990,12 +855,8 @@ const Login = () => {
                       <InputAdornment position="start">
                         <Lock
                           sx={{
-                            fontSize: { xs: "1rem", sm: "1.25rem" },
-                            color: errors.password
-                              ? "error.main"
-                              : validation.passwordValid
-                                ? COLOR
-                                : COLOR,
+                            fontSize: "1.05rem",
+                            color: touched.password && errors.password ? "#C9686D" : "#94A2B5",
                           }}
                         />
                       </InputAdornment>
@@ -1005,106 +866,63 @@ const Login = () => {
                         <IconButton
                           onClick={handleClickShowPassword}
                           edge="end"
+                          size="small"
                           sx={{
-                            color: errors.password
-                              ? "error.main"
-                              : validation.passwordValid
-                                ? COLOR
-                                : COLOR,
-                            "&:hover": { backgroundColor: COLOR_VERY_LIGHT },
-                            padding: { xs: "8px", sm: "12px" },
+                            color: "#6C7A8E",
+                            mr: -0.25,
+                            "&:hover": { color: COLOR, bgcolor: "transparent" },
                           }}
                         >
                           {showPassword ? (
-                            <VisibilityOff
-                              sx={{ fontSize: { xs: "1rem", sm: "1.25rem" } }}
-                            />
+                            <VisibilityOff sx={{ fontSize: "1.05rem" }} />
                           ) : (
-                            <Visibility
-                              sx={{ fontSize: { xs: "1rem", sm: "1.25rem" } }}
-                            />
+                            <Visibility sx={{ fontSize: "1.05rem" }} />
                           )}
                         </IconButton>
                       </InputAdornment>
                     ),
                   }}
-                  sx={{
-                    "& .MuiOutlinedInput-root": {
-                      borderRadius: { xs: 1, sm: 2, md: 2 },
-                      fontSize: { xs: "0.9rem", sm: "1rem" },
-                      height: { xs: "48px", sm: "56px", md: "56px" },
-                      backgroundColor: COLOR_VERY_LIGHT,
-                      "&.Mui-focused fieldset": {
-                        borderColor: COLOR,
-                        borderWidth: 2,
-                      },
-                    },
-                  }}
+                  sx={inputSx}
                 />
-                {/* Password strength indicator */}
-                {renderPasswordStrength()}
-
                 {touched.password && errors.password && (
                   <FormHelperText
                     error
                     sx={{
-                      mt: 0.25,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
+                      mt: 0.4,
+                      mx: 0.25,
+                      fontSize: "0.74rem",
                       display: "flex",
                       alignItems: "center",
-                      gap: 0.5,
-                      color: COLOR,
+                      gap: 0.4,
+                      color: "#C9686D",
                     }}
                   >
-                    <ErrorOutline sx={{ fontSize: "0.875rem", color: COLOR }} />
+                    <ErrorOutline sx={{ fontSize: "0.85rem" }} />
                     {errors.password}
-                  </FormHelperText>
-                )}
-                {touched.password && !errors.password && formData.password && (
-                  <FormHelperText
-                    sx={{
-                      mt: 0.25,
-                      fontSize: { xs: "0.75rem", sm: "0.875rem" },
-                      color: COLOR,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 0.5,
-                    }}
-                  >
-                    <CheckCircleOutline
-                      sx={{ fontSize: "0.875rem", color: COLOR }}
-                    />
-                    Password meets requirements
                   </FormHelperText>
                 )}
               </Box>
 
-              {/* Remember Me Checkbox */}
+              {/* Remember Me */}
               <FormControlLabel
                 control={
                   <Checkbox
                     name="rememberMe"
+                    size="small"
                     checked={formData.rememberMe}
                     onChange={handleChange}
                     sx={{
-                      color: COLOR,
-                      "&.Mui-checked": {
-                        color: COLOR,
-                      },
+                      color: "#94A2B5",
+                      "&.Mui-checked": { color: COLOR },
                     }}
                   />
                 }
                 label={
-                  <Typography
-                    sx={{
-                      fontSize: { xs: "0.875rem", sm: "0.9rem", md: "1rem" },
-                      color: COLOR_DARK,
-                    }}
-                  >
+                  <Typography sx={{ fontSize: "0.8rem", color: "#4A596D", fontWeight: 500 }}>
                     Remember me
                   </Typography>
                 }
-                sx={{ mb: 1 }}
+                sx={{ mb: 1.5, ml: -0.75 }}
               />
 
               {/* Submit Button */}
@@ -1114,72 +932,40 @@ const Login = () => {
                 variant="contained"
                 disabled={loading}
                 sx={{
-                  mt: { xs: 0.5, sm: 1, md: 1.5 },
-                  mb: { xs: 1.5, sm: 2, md: 2.5 },
-                  py: { xs: 1.25, sm: 1.5, md: 1.5 },
-                  background: COLOR,
+                  height: 44,
+                  bgcolor: COLOR,
                   color: "#fff",
-                  fontWeight: 700,
-                  fontSize: { xs: "0.9rem", sm: "1rem", md: "1.125rem" },
-                  borderRadius: { xs: 1, sm: 2, md: 2 },
-                  textTransform: "uppercase",
-                  letterSpacing: "0.5px",
-                  minHeight: { xs: "44px", sm: "48px", md: "52px" },
-                  transition: "all 0.2s ease",
+                  fontWeight: 600,
+                  fontSize: "0.9rem",
+                  borderRadius: "12px",
+                  textTransform: "none",
+                  boxShadow: "0 4px 14px rgba(79, 124, 195, 0.24)",
+                  "&:hover": {
+                    bgcolor: COLOR_DARK,
+                    boxShadow: "0 6px 18px rgba(79, 124, 195, 0.3)",
+                  },
                   "&.Mui-disabled": {
-                    background: COLOR_LIGHT,
+                    bgcolor: COLOR_LIGHT,
                     color: "#fff",
                   },
                 }}
               >
-                Login
+                {loading ? <CircularProgress size={20} color="inherit" /> : "Sign In"}
               </Button>
             </Box>
 
-            {/* Footer Copyright */}
-            <Fade in={true}>
-              <Typography
-                variant="caption"
-                sx={{
-                  mt: { xs: 2, sm: 3, md: 3 },
-                  color: COLOR,
-                  textAlign: "center",
-                  fontSize: { xs: "0.75rem", sm: "0.875rem", md: "0.875rem" },
-                  display: "block",
-                  lineHeight: 1.4,
-                }}
-              >
-                {"\u00A9"} {new Date().getFullYear()} Sunergy Tech.
-                All rights reserved.
-                <Typography
-                  component="span"
-                  variant="caption"
-                  sx={{
-                    fontSize: { xs: "0.7rem", sm: "0.75rem", md: "0.75rem" },
-                    color: COLOR_LIGHT,
-                  }}
-                >
-                  Version 2.1.0 {"\u2022"} Last updated:{" "}
-                  {new Date().toLocaleDateString()}
-                </Typography>
-              </Typography>
-            </Fade>
-
-            {/* Mobile Version Info */}
-            {isMobile && (
-              <Typography
-                variant="caption"
-                sx={{
-                  mt: 1,
-                  color: COLOR_LIGHT,
-                  textAlign: "center",
-                  fontSize: "0.7rem",
-                  display: "block",
-                }}
-              >
-                Mobile v2.1.0 {"\u2022"} {new Date().toLocaleDateString()}
-              </Typography>
-            )}
+            {/* Compact Footer */}
+            <Typography
+              variant="caption"
+              sx={{
+                mt: 2.25,
+                color: "#94A2B5",
+                textAlign: "center",
+                fontSize: "0.72rem",
+              }}
+            >
+              © {new Date().getFullYear()} You &amp; Me Solar · v2.2.0
+            </Typography>
           </Paper>
         </Zoom>
       </Box>
@@ -1188,5 +974,3 @@ const Login = () => {
 };
 
 export default Login;
-
-
