@@ -1,0 +1,14 @@
+{
+  "files": {
+    "main.css": "/static/css/main.fd4f2603.css",
+    "main.js": "/static/js/main.2adb31db.js",
+    "static/media/youme-solar-logo.png": "/static/media/youme-solar-logo.819a896d3e9aca9adf3f.png",
+    "index.html": "/index.html",
+    "main.fd4f2603.css.map": "/static/css/main.fd4f2603.css.map",
+    "main.2adb31db.js.map": "/static/js/main.2adb31db.js.map"
+  },
+  "entrypoints": [
+    "static/css/main.fd4f2603.css",
+    "static/js/main.2adb31db.js"
+  ]
+}
